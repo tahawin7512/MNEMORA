@@ -49,22 +49,35 @@ class _SettingsPageState extends State<SettingsPage> {
           body: ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              if (controller.errorMessage != null) ...[
+                _buildErrorMessage(
+                  context,
+                  controller.errorMessage!,
+                ),
+                const SizedBox(height: 20),
+              ],
+
               _buildSectionTitle(
                 context,
                 'Appearance',
               ),
+
               const SizedBox(height: 12),
+
               _buildThemeModeSelector(
-                context,
                 settings.mode,
                 controller,
               ),
+
               const SizedBox(height: 28),
+
               _buildSectionTitle(
                 context,
                 'Accent color',
               ),
+
               const SizedBox(height: 8),
+
               Text(
                 'Choose the color that defines your '
                 'reading experience.',
@@ -72,7 +85,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     .textTheme
                     .bodyMedium,
               ),
+
               const SizedBox(height: 18),
+
               _buildColorSelector(
                 settings.accentColorValue,
                 controller,
@@ -81,6 +96,39 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildErrorMessage(
+    BuildContext context,
+    String message,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.error_outline_rounded,
+            color: colors.onErrorContainer,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Unable to save settings.\n$message',
+              style: TextStyle(
+                color: colors.onErrorContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -95,7 +143,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildThemeModeSelector(
-    BuildContext context,
     AppThemeMode selectedMode,
     SettingsController controller,
   ) {
