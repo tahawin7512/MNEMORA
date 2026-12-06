@@ -18,9 +18,11 @@ class ReadingHistoryEntry {
   });
 
   double get progress {
-    if (totalPages <= 0) return 0;
+    if (totalPages <= 0) return 0.0;
 
-    return (currentPage / totalPages).clamp(0.0, 1.0);
+    return (currentPage / totalPages)
+        .clamp(0.0, 1.0)
+        .toDouble();
   }
 
   ReadingHistoryEntry copyWith({
