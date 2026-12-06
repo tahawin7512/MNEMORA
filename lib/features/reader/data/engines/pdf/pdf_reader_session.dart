@@ -5,6 +5,7 @@ import '../../../domain/services/reader_session.dart';
 
 class PdfReaderSession implements ReaderSession {
   final String filePath;
+  final int initialPageNumber;
 
   final PdfViewerController _controller =
       PdfViewerController();
@@ -12,13 +13,18 @@ class PdfReaderSession implements ReaderSession {
   bool _isDisposed = false;
   int _lastKnownPage = 1;
 
+  ReaderProgressCallback? _onProgressChanged;
+
   PdfReaderSession({
     required this.filePath,
-  });
+    this.initialPageNumber = 1,
+  }) : assert(initialPageNumber >= 1);
 
   @override
   int get currentPage {
-    if (_isDisposed) return _lastKnownPage;
+    if (_isDisposed) {
+      return _lastKnownPage;
+    }
 
     return _controller.pageNumber ?? _lastKnownPage;
   }
@@ -36,6 +42,29 @@ class PdfReaderSession implements ReaderSession {
   bool get isDisposed => _isDisposed;
 
   @override
+  set onProgressChanged(ReaderProgressCallback? callback) {
+    _onProgressChanged = callback;
+  }
+
+  void _notifyProgress() {
+    if (_isDisposed || !_controller.isReady) {
+      return;
+    }
+
+    final page = _controller.pageNumber ?? _lastKnownPage;
+    final count = _controller.pageCount;
+
+    if (page > 0) {
+      _lastKnownPage = page;
+    }
+
+    _onProgressChanged?.call(
+      _lastKnownPage,
+      count,
+    );
+  }
+
+  @override
   Widget buildView(BuildContext context) {
     if (_isDisposed) {
       throw StateError(
@@ -46,12 +75,16 @@ class PdfReaderSession implements ReaderSession {
     return PdfViewer.file(
       filePath,
       controller: _controller,
+      initialPageNumber: initialPageNumber,
       params: PdfViewerParams(
         limitRenderingCache: true,
-        enableTextSelection: true,
+        onViewerReady: (document, controller) {
+          _notifyProgress();
+        },
         onPageChanged: (pageNumber) {
           if (pageNumber != null) {
             _lastKnownPage = pageNumber;
+            _notifyProgress();
           }
         },
       ),
@@ -90,6 +123,7 @@ class PdfReaderSession implements ReaderSession {
     );
 
     _lastKnownPage = page;
+    _notifyProgress();
   }
 
   @override
@@ -116,9 +150,12 @@ class PdfReaderSession implements ReaderSession {
 
   @override
   Future<void> dispose() async {
-    if (_isDisposed) return;
+    if (_isDisposed) {
+      return;
+    }
 
     _isDisposed = true;
+    _onProgressChanged = null;
     _controller.dispose();
   }
 }
