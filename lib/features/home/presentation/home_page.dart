@@ -4,15 +4,19 @@ import '../../file_management/domain/models/stored_file.dart';
 import '../../file_management/presentation/controllers/file_management_controller.dart';
 import '../../history/presentation/controllers/reading_history_controller.dart';
 import '../../history/presentation/pages/history_page.dart';
+import '../../reader/domain/services/reader_engine_registry.dart';
+import '../../reader/presentation/pages/reader_page.dart';
 
 class HomePage extends StatefulWidget {
   final FileManagementController fileManagementController;
   final ReadingHistoryController historyController;
+  final ReaderEngineRegistry engineRegistry;
 
   const HomePage({
     super.key,
     required this.fileManagementController,
     required this.historyController,
+    required this.engineRegistry,
   });
 
   @override
@@ -66,6 +70,18 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute<void>(
         builder: (context) => HistoryPage(
           controller: widget.historyController,
+        ),
+      ),
+    );
+  }
+
+  void _openReader(StoredFile file) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => ReaderPage(
+          file: file,
+          engineRegistry: widget.engineRegistry,
+          historyController: widget.historyController,
         ),
       ),
     );
@@ -198,6 +214,7 @@ class _HomePageState extends State<HomePage> {
     return Card(
       margin: EdgeInsets.zero,
       child: ListTile(
+        onTap: () => _openReader(file),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 8,
@@ -231,6 +248,9 @@ class _HomePageState extends State<HomePage> {
               color: colorScheme.onSurface.withValues(alpha: 0.6),
             ),
           ),
+        ),
+        trailing: const Icon(
+          Icons.chevron_right_rounded,
         ),
       ),
     );
