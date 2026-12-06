@@ -1,136 +1,391 @@
 import 'package:flutter/material.dart';
 
-class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+import '../../file_management/domain/models/stored_file.dart';
+import '../../file_management/presentation/controllers/file_management_controller.dart';
+
+class HomePage extends StatefulWidget {
+  final FileManagementController fileManagementController;
+
+  const HomePage({
+    super.key,
+    required this.fileManagementController,
+  });
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  FileManagementController get _controller =>
+      widget.fileManagementController;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeLibrary();
+  }
+
+  Future<void> _initializeLibrary() async {
+    try {
+      await _controller.initialize();
+    } catch (_) {
+      // The controller keeps the error message for the UI.
+    }
+  }
+
+  Future<void> _importFile() async {
+    try {
+      final importedFile = await _controller.importSelectedFile();
+
+      if (!mounted || importedFile == null) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${importedFile.displayName} added to your library.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to import file: $error'),
+        ),
+      );
+    }
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) {
+      return '$bytes B';
+    }
+
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  IconData _iconForExtension(String extension) {
+    switch (extension.toLowerCase()) {
+      case 'pdf':
+        return Icons.picture_as_pdf_rounded;
+      case 'cbz':
+      case 'zip':
+        return Icons.folder_zip_rounded;
+      case 'html':
+      case 'htm':
+      case 'mhtml':
+      case 'mht':
+        return Icons.language_rounded;
+      case 'jpg':
+      case 'jpeg':
+      case 'png':
+      case 'gif':
+      case 'bmp':
+      case 'webp':
+        return Icons.image_rounded;
+      default:
+        return Icons.insert_drive_file_rounded;
+    }
+  }
+
+  Widget _buildHeader(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
+    return Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: colorScheme.primary.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(
+            Icons.auto_stories_rounded,
+            color: colorScheme.primary,
+            size: 25,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          'MNEMORA',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+            letterSpacing: 2,
+          ),
+        ),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Settings',
+          onPressed: () {
+            Navigator.pushNamed(context, '/settings');
+          },
+          icon: const Icon(Icons.tune_rounded),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyLibrary(
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.menu_book_rounded,
+              size: 72,
+              color: colorScheme.primary.withValues(alpha: 0.7),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Your library is waiting.',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Import your first file to start reading.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFileTile(
+    StoredFile file,
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 8,
+        ),
+        leading: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            color: colorScheme.primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            _iconForExtension(file.extension),
+            color: colorScheme.primary,
+          ),
+        ),
+        title: Text(
+          file.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(
+            '${file.extension.toUpperCase()} • '
+            '${_formatFileSize(file.size)}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLibraryContent(
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        if (_controller.isLoading && !_controller.isInitialized) {
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        if (_controller.errorMessage != null &&
+            !_controller.isInitialized) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 42,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Unable to load your library.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(
+                    onPressed: _initializeLibrary,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        if (_controller.isEmpty) {
+          return _buildEmptyLibrary(theme, colorScheme);
+        }
+
+        return ListView.separated(
+          padding: const EdgeInsets.only(bottom: 24),
+          itemCount: _controller.files.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(height: 10),
+          itemBuilder: (context, index) {
+            final file = _controller.files[index];
+
+            return _buildFileTile(
+              file,
+              theme,
+              colorScheme,
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 28),
-
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(
-                        alpha: 0.14,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.auto_stories_rounded,
-                      color: colorScheme.primary,
-                      size: 25,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    'MNEMORA',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Settings',
-                    onPressed: () {
-                      Navigator.pushNamed(
-                        context,
-                        '/settings',
-                      );
-                    },
-                    icon: const Icon(
-                      Icons.tune_rounded,
-                    ),
-                  ),
-                ],
+              _buildHeader(
+                context,
+                theme,
+                colorScheme,
               ),
-
-              const SizedBox(height: 48),
-
+              const SizedBox(height: 36),
               Text(
                 'Your reading space.',
                 style: theme.textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
-              const SizedBox(height: 10),
-
+              const SizedBox(height: 8),
               Text(
                 'A place for everything you love to read.',
                 style: theme.textTheme.bodyLarge?.copyWith(
-                  color: colorScheme.onSurface.withValues(
-                    alpha: 0.65,
+                  color: colorScheme.onSurface.withValues(alpha: 0.65),
+                ),
+              ),
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  Text(
+                    'Your Library',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ),
-
-              const Spacer(),
-
-              Center(
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.menu_book_rounded,
-                      size: 76,
-                      color: colorScheme.primary.withValues(
-                        alpha: 0.75,
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    Text(
-                      'Your library is waiting.',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    Text(
-                      'Your reading collection will appear here.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurface.withValues(
-                          alpha: 0.6,
+                  const Spacer(),
+                  AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, child) {
+                      return Text(
+                        '${_controller.fileCount} files',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: _buildLibraryContent(
+                  theme,
+                  colorScheme,
                 ),
               ),
-
-              const Spacer(),
-
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, child) {
+                    return FilledButton.icon(
+                      onPressed: _controller.isImporting
+                          ? null
+                          : _importFile,
+                      icon: _controller.isImporting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Icon(Icons.add_rounded),
+                      label: Text(
+                        _controller.isImporting
+                            ? 'Importing...'
+                            : 'Import a file',
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
               Center(
                 child: Text(
                   'READ • EXPLORE • REMEMBER',
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: isDark
-                        ? Colors.white54
-                        : Colors.black45,
+                    color: colorScheme.onSurface.withValues(alpha: 0.45),
                     letterSpacing: 2,
                   ),
                 ),
               ),
-
-              const SizedBox(height: 12),
             ],
           ),
         ),
