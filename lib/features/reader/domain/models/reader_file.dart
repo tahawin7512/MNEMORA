@@ -3,16 +3,20 @@ class ReaderFile {
   final String path;
   final String extension;
   final int size;
+  final int initialPageNumber;
 
   ReaderFile({
     required this.name,
     required this.path,
     required String extension,
     required this.size,
-  }) : extension = _normalizeExtension(extension);
+    this.initialPageNumber = 1,
+  })  : extension = _normalizeExtension(extension),
+        assert(initialPageNumber >= 1);
 
   static String _normalizeExtension(String value) {
     final normalized = value.trim().toLowerCase();
+
     return normalized.startsWith('.')
         ? normalized.substring(1)
         : normalized;
@@ -26,6 +30,11 @@ class ReaderFile {
 
   @override
   String toString() {
-    return 'ReaderFile(name: $name, extension: $extension, path: $path)';
+    return 'ReaderFile('
+        'name: $name, '
+        'extension: $extension, '
+        'path: $path, '
+        'initialPageNumber: $initialPageNumber'
+        ')';
   }
 }
