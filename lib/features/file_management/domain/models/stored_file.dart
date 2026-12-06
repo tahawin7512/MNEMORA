@@ -34,4 +34,28 @@ class StoredFile {
       importedAt: importedAt ?? this.importedAt,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'name': name,
+      'path': path,
+      'extension': extension,
+      'size': size,
+      'importedAt': importedAt.toIso8601String(),
+    };
+  }
+
+  factory StoredFile.fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return StoredFile(
+      name: json['name'] as String,
+      path: json['path'] as String,
+      extension: json['extension'] as String,
+      size: json['size'] as int,
+      importedAt: DateTime.parse(
+        json['importedAt'] as String,
+      ),
+    );
+  }
 }
