@@ -173,6 +173,8 @@ class _MnemoraAppState extends State<MnemoraApp> {
                     dependencies.fileManagementController,
                 historyController: dependencies.historyController,
                 engineRegistry: dependencies.readerEngineRegistry,
+                readerSettingsController:
+                    dependencies.readerSettingsController,
               ),
               routes: {
                 '/settings': (context) => SettingsPage(
