@@ -1,12 +1,30 @@
 import 'package:flutter/material.dart';
 
 import '../core/storage/storage_factory.dart';
+import '../core/storage/storage_service.dart';
 import '../core/theme/app_theme_factory.dart';
+import '../features/file_management/file_management_factory.dart';
+import '../features/file_management/presentation/controllers/file_management_controller.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/settings/data/local_settings_service.dart';
 import '../features/settings/domain/models/theme_settings.dart';
 import '../features/settings/presentation/controllers/settings_controller.dart';
 import '../features/settings/presentation/pages/settings_page.dart';
+
+class _AppDependencies {
+  final SettingsController settingsController;
+  final FileManagementController fileManagementController;
+
+  const _AppDependencies({
+    required this.settingsController,
+    required this.fileManagementController,
+  });
+
+  void dispose() {
+    settingsController.dispose();
+    fileManagementController.dispose();
+  }
+}
 
 class MnemoraApp extends StatefulWidget {
   const MnemoraApp({super.key});
@@ -16,24 +34,29 @@ class MnemoraApp extends StatefulWidget {
 }
 
 class _MnemoraAppState extends State<MnemoraApp> {
-  late final Future<SettingsController> _settingsFuture;
+  late final Future<_AppDependencies> _dependenciesFuture;
 
   @override
   void initState() {
     super.initState();
-    _settingsFuture = _initializeSettings();
+    _dependenciesFuture = _initializeDependencies();
   }
 
-  Future<SettingsController> _initializeSettings() async {
-    final storage = await StorageFactory.create();
+  Future<_AppDependencies> _initializeDependencies() async {
+    final StorageService storage = await StorageFactory.create();
 
     final settingsService = LocalSettingsService(storage);
+    final settingsController = SettingsController(settingsService);
 
-    final controller = SettingsController(settingsService);
+    await settingsController.initialize();
 
-    await controller.initialize();
+    final fileManagementController =
+        FileManagementFactory.create(storage);
 
-    return controller;
+    return _AppDependencies(
+      settingsController: settingsController,
+      fileManagementController: fileManagementController,
+    );
   }
 
   ThemeMode _resolveThemeMode(AppThemeMode mode) {
@@ -48,9 +71,19 @@ class _MnemoraAppState extends State<MnemoraApp> {
   }
 
   @override
+  void dispose() {
+    _dependenciesFuture.then(
+      (dependencies) => dependencies.dispose(),
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return FutureBuilder<SettingsController>(
-      future: _settingsFuture,
+    return FutureBuilder<_AppDependencies>(
+      future: _dependenciesFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return MaterialApp(
@@ -81,12 +114,13 @@ class _MnemoraAppState extends State<MnemoraApp> {
           );
         }
 
-        final controller = snapshot.data!;
+        final dependencies = snapshot.data!;
+        final settingsController = dependencies.settingsController;
 
         return AnimatedBuilder(
-          animation: controller,
+          animation: settingsController,
           builder: (context, child) {
-            final settings = controller.settings;
+            final settings = settingsController.settings;
 
             return MaterialApp(
               title: 'MNEMORA',
@@ -98,10 +132,13 @@ class _MnemoraAppState extends State<MnemoraApp> {
                 settings.accentColorValue,
               ),
               themeMode: _resolveThemeMode(settings.mode),
-              home: const HomePage(),
+              home: HomePage(
+                fileManagementController:
+                    dependencies.fileManagementController,
+              ),
               routes: {
                 '/settings': (context) => SettingsPage(
-                      controller: controller,
+                      controller: settingsController,
                     ),
               },
             );
