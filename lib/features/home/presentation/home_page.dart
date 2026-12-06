@@ -25,7 +25,9 @@ class HomePage extends StatelessWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: AppColors.turquoise.withValues(alpha: 0.14),
+                      color: AppColors.turquoise.withValues(
+                        alpha: 0.14,
+                      ),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Icon(
@@ -40,6 +42,19 @@ class HomePage extends StatelessWidget {
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                       letterSpacing: 2,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Settings',
+                    onPressed: () {
+                      Navigator.pushNamed(
+                        context,
+                        '/settings',
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.tune_rounded,
                     ),
                   ),
                 ],
