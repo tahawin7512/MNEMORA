@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../domain/models/reader_settings.dart';
 import '../../../domain/services/reader_session.dart';
+import '../../../domain/services/direction_aware_reader_session.dart';
 
-class ArchiveReaderSession implements ReaderSession {
+class ArchiveReaderSession
+    implements ReaderSession, DirectionAwareReaderSession {
   final List<File> images;
   final Directory cacheDirectory;
 
@@ -14,6 +17,9 @@ class ArchiveReaderSession implements ReaderSession {
   bool _isDisposed = false;
   bool _hasBuiltView = false;
   bool _initialProgressReported = false;
+
+  ReaderNavigationDirection _navigationDirection =
+      ReaderNavigationDirection.leftToRight;
 
   ReaderProgressCallback? _onProgressChanged;
 
@@ -29,6 +35,24 @@ class ArchiveReaderSession implements ReaderSession {
       initialPage: _currentPage - 1,
     );
   }
+
+  @override
+  set navigationDirection(
+    ReaderNavigationDirection direction,
+  ) {
+    if (_isDisposed ||
+        _navigationDirection == direction) {
+      return;
+    }
+
+    _navigationDirection = direction;
+
+    // PageView reads reverse during its next build.
+  }
+
+  bool get _isReverse =>
+      _navigationDirection ==
+      ReaderNavigationDirection.rightToLeft;
 
   static int _normalizeInitialPage(
     int requestedPage,
@@ -87,15 +111,11 @@ class ArchiveReaderSession implements ReaderSession {
   }
 
   void _handlePageChanged(int index) {
-    if (_isDisposed) {
-      return;
-    }
+    if (_isDisposed) return;
 
     final newPage = index + 1;
 
-    if (_currentPage == newPage) {
-      return;
-    }
+    if (_currentPage == newPage) return;
 
     _currentPage = newPage;
 
@@ -120,6 +140,7 @@ class ArchiveReaderSession implements ReaderSession {
       color: Colors.black,
       child: PageView.builder(
         controller: _pageController,
+        reverse: _isReverse,
         itemCount: images.length,
         onPageChanged: _handlePageChanged,
         itemBuilder: (context, index) {
@@ -222,9 +243,7 @@ class ArchiveReaderSession implements ReaderSession {
 
   @override
   Future<void> dispose() async {
-    if (_isDisposed) {
-      return;
-    }
+    if (_isDisposed) return;
 
     _isDisposed = true;
     _onProgressChanged = null;
