@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../../../../core/utils/file_extensions.dart';
+import '../../../core/utils/file_extensions.dart';
 import '../domain/models/selected_file.dart';
 import '../domain/models/stored_file.dart';
 import '../domain/services/file_storage_service.dart';
