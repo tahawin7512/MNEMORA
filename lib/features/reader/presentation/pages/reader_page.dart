@@ -40,11 +40,13 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Future<void> _openFile() async {
+    ReaderSession? openedSession;
+
     try {
       try {
         await widget.historyController.initialize();
       } catch (_) {
-        // Reading should remain available if history loading fails.
+        // History failure must not prevent reading.
       }
 
       if (!mounted) return;
@@ -72,28 +74,47 @@ class _ReaderPageState extends State<ReaderPage> {
         readerFile.extension,
       );
 
-      final session = await engine.open(readerFile);
+      openedSession = await engine.open(readerFile);
 
       if (!mounted) {
-        await session.dispose();
+        await openedSession.dispose();
         return;
       }
 
-      await widget.historyController.recordOpened(
-        path: widget.file.path,
-        name: widget.file.name,
-        extension: widget.file.extension,
-        fileSize: widget.file.size,
-      );
+      try {
+        await widget.historyController.recordOpened(
+          path: widget.file.path,
+          name: widget.file.name,
+          extension: widget.file.extension,
+          fileSize: widget.file.size,
+        );
+      } catch (_) {
+        // Reading remains available if history cannot be saved.
+      }
 
-      session.onProgressChanged = _handleProgressChanged;
+      if (!mounted) {
+        await openedSession.dispose();
+        return;
+      }
+
+      openedSession.onProgressChanged = _handleProgressChanged;
 
       setState(() {
-        _session = session;
+        _session = openedSession;
         _currentPage = initialPage;
         _isLoading = false;
       });
+
+      openedSession = null;
     } catch (error) {
+      if (openedSession != null && !openedSession.isDisposed) {
+        try {
+          await openedSession.dispose();
+        } catch (_) {
+          // Ignore cleanup errors.
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
