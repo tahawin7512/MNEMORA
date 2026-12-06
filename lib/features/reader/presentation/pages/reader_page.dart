@@ -37,10 +37,85 @@ class _ReaderPageState extends State<ReaderPage> {
   int _currentPage = 1;
   int _totalPages = 0;
 
+  bool _toolbarVisible = true;
+  Timer? _toolbarTimer;
+
   @override
   void initState() {
     super.initState();
+
+    widget.settingsController.addListener(
+      _handleSettingsChanged,
+    );
+
+    _scheduleToolbarHide();
     _openFile();
+  }
+
+  void _handleSettingsChanged() {
+    if (!mounted) return;
+
+    setState(() {
+      _toolbarVisible = true;
+    });
+
+    _scheduleToolbarHide();
+  }
+
+  void _scheduleToolbarHide() {
+    _toolbarTimer?.cancel();
+    _toolbarTimer = null;
+
+    final settings = widget.settingsController.settings;
+
+    if (!settings.autoHideToolbar) {
+      return;
+    }
+
+    if (settings.toolbarPosition == ReaderToolbarPosition.hidden) {
+      return;
+    }
+
+    _toolbarTimer = Timer(
+      const Duration(seconds: 4),
+      () {
+        if (!mounted) return;
+
+        setState(() {
+          _toolbarVisible = false;
+        });
+      },
+    );
+  }
+
+  void _handleReaderInteraction(PointerDownEvent event) {
+    final settings = widget.settingsController.settings;
+
+    if (!settings.autoHideToolbar) return;
+
+    if (settings.toolbarPosition == ReaderToolbarPosition.hidden) {
+      return;
+    }
+
+    if (!_toolbarVisible) {
+      setState(() {
+        _toolbarVisible = true;
+      });
+    }
+
+    _scheduleToolbarHide();
+  }
+
+  bool _shouldShowToolbar(ReaderSettings settings) {
+    if (settings.toolbarPosition == ReaderToolbarPosition.hidden) {
+      return false;
+    }
+
+    if (!settings.autoHideToolbar) {
+      return true;
+    }
+
+    return _toolbarVisible;
   }
 
   Future<void> _openFile() async {
@@ -340,11 +415,7 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Widget _buildProgressBar(ReaderSettings settings) {
-    if (!settings.showProgressBar) {
-      return const SizedBox.shrink();
-    }
-
+  Widget _buildProgressBar() {
     final progress = _totalPages > 0
         ? (_currentPage / _totalPages).clamp(0.0, 1.0)
         : null;
@@ -358,6 +429,12 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   void dispose() {
+    _toolbarTimer?.cancel();
+
+    widget.settingsController.removeListener(
+      _handleSettingsChanged,
+    );
+
     final session = _session;
 
     if (session != null) {
@@ -375,42 +452,53 @@ class _ReaderPageState extends State<ReaderPage> {
         final settings = widget.settingsController.settings;
         final theme = Theme.of(context);
 
+        final toolbarVisible = _shouldShowToolbar(settings);
+
         final toolbarAtTop =
             settings.toolbarPosition == ReaderToolbarPosition.top;
 
         final toolbarAtBottom =
             settings.toolbarPosition == ReaderToolbarPosition.bottom;
 
-        final toolbarHidden =
-            settings.toolbarPosition == ReaderToolbarPosition.hidden;
-
         return Scaffold(
           backgroundColor: _backgroundColor(settings.background),
-          appBar: toolbarAtTop && !toolbarHidden
+          appBar: toolbarVisible && toolbarAtTop
               ? _buildTopToolbar(theme, settings)
               : null,
           body: Column(
             children: [
-              if (toolbarAtTop) _buildProgressBar(settings),
+              if (toolbarVisible &&
+                  toolbarAtTop &&
+                  settings.showProgressBar)
+                _buildProgressBar(),
               Expanded(
-                child: _isLoading
-                    ? _buildLoadingView()
-                    : _errorMessage != null
-                        ? _buildErrorView(theme)
-                        : _session == null
-                            ? _buildErrorView(theme)
-                            : ColoredBox(
-                                color: _backgroundColor(
-                                  settings.background,
+                child: Listener(
+                  onPointerDown: _handleReaderInteraction,
+                  child: _isLoading
+                      ? _buildLoadingView()
+                      : _errorMessage != null
+                          ? _buildErrorView(theme)
+                          : _session == null
+                              ? _buildErrorView(theme)
+                              : ColoredBox(
+                                  color: _backgroundColor(
+                                    settings.background,
+                                  ),
+                                  child: _session!.buildView(context),
                                 ),
-                                child: _session!.buildView(context),
-                              ),
+                ),
               ),
-              if (toolbarAtBottom) _buildProgressBar(settings),
+              if (toolbarVisible &&
+                  toolbarAtBottom &&
+                  settings.showProgressBar)
+                _buildProgressBar(),
             ],
           ),
           bottomNavigationBar:
-              toolbarAtBottom && !_isLoading && _errorMessage == null
+              toolbarVisible &&
+                      toolbarAtBottom &&
+                      !_isLoading &&
+                      _errorMessage == null
                   ? _buildPageControls(theme, settings)
                   : null,
         );
