@@ -5,18 +5,21 @@ import '../../file_management/presentation/controllers/file_management_controlle
 import '../../history/presentation/controllers/reading_history_controller.dart';
 import '../../history/presentation/pages/history_page.dart';
 import '../../reader/domain/services/reader_engine_registry.dart';
+import '../../reader/presentation/controllers/reader_settings_controller.dart';
 import '../../reader/presentation/pages/reader_page.dart';
 
 class HomePage extends StatefulWidget {
   final FileManagementController fileManagementController;
   final ReadingHistoryController historyController;
   final ReaderEngineRegistry engineRegistry;
+  final ReaderSettingsController readerSettingsController;
 
   const HomePage({
     super.key,
     required this.fileManagementController,
     required this.historyController,
     required this.engineRegistry,
+    required this.readerSettingsController,
   });
 
   @override
@@ -82,6 +85,7 @@ class _HomePageState extends State<HomePage> {
           file: file,
           engineRegistry: widget.engineRegistry,
           historyController: widget.historyController,
+          settingsController: widget.readerSettingsController,
         ),
       ),
     );
