@@ -47,6 +47,7 @@ class PdfReaderEngine implements ReaderEngine {
 
     return PdfReaderSession(
       filePath: file.path,
+      initialPageNumber: file.initialPageNumber,
     );
   }
 }
