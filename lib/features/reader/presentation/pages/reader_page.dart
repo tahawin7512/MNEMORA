@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../file_management/domain/models/stored_file.dart';
 import '../../../history/presentation/controllers/reading_history_controller.dart';
@@ -28,7 +29,8 @@ class ReaderPage extends StatefulWidget {
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends State<ReaderPage> {
+class _ReaderPageState extends State<ReaderPage>
+    with WidgetsBindingObserver {
   ReaderSession? _session;
 
   bool _isLoading = true;
@@ -40,17 +42,60 @@ class _ReaderPageState extends State<ReaderPage> {
   bool _toolbarVisible = true;
   Timer? _toolbarTimer;
 
+  bool _isAppResumed = true;
+
+  Future<void> _wakelockQueue = Future<void>.value();
+
   @override
   void initState() {
     super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
 
     widget.settingsController.addListener(
       _handleSettingsChanged,
     );
 
     _scheduleToolbarHide();
+    _applyScreenAwakeSetting();
+
     _openFile();
   }
+
+  // --------------------------------------------------
+  // SCREEN AWAKE
+  // --------------------------------------------------
+
+  void _applyScreenAwakeSetting() {
+    final shouldKeepAwake =
+        widget.settingsController.settings.keepScreenOn &&
+        _isAppResumed;
+
+    _queueWakelockChange(shouldKeepAwake);
+  }
+
+  void _queueWakelockChange(bool enable) {
+    _wakelockQueue = _wakelockQueue.then((_) async {
+      await WakelockPlus.toggle(
+        enable: enable,
+      );
+    }).catchError((Object error) {
+      // Wakelock failure must not interrupt reading.
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(
+    AppLifecycleState state,
+  ) {
+    _isAppResumed = state == AppLifecycleState.resumed;
+
+    _applyScreenAwakeSetting();
+  }
+
+  // --------------------------------------------------
+  // SETTINGS
+  // --------------------------------------------------
 
   void _handleSettingsChanged() {
     if (!mounted) return;
@@ -60,7 +105,12 @@ class _ReaderPageState extends State<ReaderPage> {
     });
 
     _scheduleToolbarHide();
+    _applyScreenAwakeSetting();
   }
+
+  // --------------------------------------------------
+  // AUTO HIDE TOOLBAR
+  // --------------------------------------------------
 
   void _scheduleToolbarHide() {
     _toolbarTimer?.cancel();
@@ -72,7 +122,8 @@ class _ReaderPageState extends State<ReaderPage> {
       return;
     }
 
-    if (settings.toolbarPosition == ReaderToolbarPosition.hidden) {
+    if (settings.toolbarPosition ==
+        ReaderToolbarPosition.hidden) {
       return;
     }
 
@@ -88,12 +139,15 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  void _handleReaderInteraction(PointerDownEvent event) {
+  void _handleReaderInteraction(
+    PointerDownEvent event,
+  ) {
     final settings = widget.settingsController.settings;
 
     if (!settings.autoHideToolbar) return;
 
-    if (settings.toolbarPosition == ReaderToolbarPosition.hidden) {
+    if (settings.toolbarPosition ==
+        ReaderToolbarPosition.hidden) {
       return;
     }
 
@@ -106,8 +160,11 @@ class _ReaderPageState extends State<ReaderPage> {
     _scheduleToolbarHide();
   }
 
-  bool _shouldShowToolbar(ReaderSettings settings) {
-    if (settings.toolbarPosition == ReaderToolbarPosition.hidden) {
+  bool _shouldShowToolbar(
+    ReaderSettings settings,
+  ) {
+    if (settings.toolbarPosition ==
+        ReaderToolbarPosition.hidden) {
       return false;
     }
 
@@ -117,6 +174,10 @@ class _ReaderPageState extends State<ReaderPage> {
 
     return _toolbarVisible;
   }
+
+  // --------------------------------------------------
+  // OPEN FILE
+  // --------------------------------------------------
 
   Future<void> _openFile() async {
     ReaderSession? openedSession;
@@ -137,6 +198,7 @@ class _ReaderPageState extends State<ReaderPage> {
           if (entry.currentPage > 0) {
             initialPage = entry.currentPage;
           }
+
           break;
         }
       }
@@ -176,7 +238,8 @@ class _ReaderPageState extends State<ReaderPage> {
         return;
       }
 
-      openedSession.onProgressChanged = _handleProgressChanged;
+      openedSession.onProgressChanged =
+          _handleProgressChanged;
 
       setState(() {
         _session = openedSession;
@@ -186,7 +249,8 @@ class _ReaderPageState extends State<ReaderPage> {
 
       openedSession = null;
     } catch (error) {
-      if (openedSession != null && !openedSession.isDisposed) {
+      if (openedSession != null &&
+          !openedSession.isDisposed) {
         try {
           await openedSession.dispose();
         } catch (_) {
@@ -202,6 +266,10 @@ class _ReaderPageState extends State<ReaderPage> {
       });
     }
   }
+
+  // --------------------------------------------------
+  // READING PROGRESS
+  // --------------------------------------------------
 
   void _handleProgressChanged(
     int currentPage,
@@ -227,6 +295,10 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
+  // --------------------------------------------------
+  // PAGE NAVIGATION
+  // --------------------------------------------------
+
   Future<void> _goToNextPage() async {
     final session = _session;
 
@@ -251,6 +323,10 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
+  // --------------------------------------------------
+  // ERROR HANDLING
+  // --------------------------------------------------
+
   void _showError(Object error) {
     if (!mounted) return;
 
@@ -261,18 +337,31 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Color _backgroundColor(ReaderBackground background) {
+  // --------------------------------------------------
+  // BACKGROUND
+  // --------------------------------------------------
+
+  Color _backgroundColor(
+    ReaderBackground background,
+  ) {
     switch (background) {
       case ReaderBackground.black:
         return Colors.black;
+
       case ReaderBackground.darkGray:
         return const Color(0xFF292929);
+
       case ReaderBackground.white:
         return Colors.white;
+
       case ReaderBackground.sepia:
         return const Color(0xFFF0E2C4);
     }
   }
+
+  // --------------------------------------------------
+  // LOADING
+  // --------------------------------------------------
 
   Widget _buildLoadingView() {
     return const Center(
@@ -280,7 +369,13 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Widget _buildErrorView(ThemeData theme) {
+  // --------------------------------------------------
+  // ERROR VIEW
+  // --------------------------------------------------
+
+  Widget _buildErrorView(
+    ThemeData theme,
+  ) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -299,13 +394,16 @@ class _ReaderPageState extends State<ReaderPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              _errorMessage ?? 'An unknown error occurred.',
+              _errorMessage ??
+                  'An unknown error occurred.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 18),
             FilledButton.tonal(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
               child: const Text('Go back'),
             ),
           ],
@@ -313,6 +411,10 @@ class _ReaderPageState extends State<ReaderPage> {
       ),
     );
   }
+
+  // --------------------------------------------------
+  // BOTTOM CONTROLS
+  // --------------------------------------------------
 
   Widget _buildPageControls(
     ThemeData theme,
@@ -333,17 +435,22 @@ class _ReaderPageState extends State<ReaderPage> {
           color: theme.colorScheme.surface,
           border: Border(
             top: BorderSide(
-              color: theme.dividerColor.withValues(alpha: 0.3),
+              color: theme.dividerColor.withValues(
+                alpha: 0.3,
+              ),
             ),
           ),
         ),
         child: Row(
           children: [
             IconButton.filledTonal(
-              onPressed: canNavigate && _currentPage > 1
-                  ? _goToPreviousPage
-                  : null,
-              icon: const Icon(Icons.chevron_left_rounded),
+              onPressed:
+                  canNavigate && _currentPage > 1
+                      ? _goToPreviousPage
+                      : null,
+              icon: const Icon(
+                Icons.chevron_left_rounded,
+              ),
               tooltip: 'Previous page',
             ),
             const Spacer(),
@@ -358,10 +465,14 @@ class _ReaderPageState extends State<ReaderPage> {
               ),
             const Spacer(),
             IconButton.filledTonal(
-              onPressed: canNavigate && _currentPage < _totalPages
-                  ? _goToNextPage
-                  : null,
-              icon: const Icon(Icons.chevron_right_rounded),
+              onPressed:
+                  canNavigate &&
+                          _currentPage < _totalPages
+                      ? _goToNextPage
+                      : null,
+              icon: const Icon(
+                Icons.chevron_right_rounded,
+              ),
               tooltip: 'Next page',
             ),
           ],
@@ -369,6 +480,10 @@ class _ReaderPageState extends State<ReaderPage> {
       ),
     );
   }
+
+  // --------------------------------------------------
+  // TOP TOOLBAR
+  // --------------------------------------------------
 
   Widget _buildTopToolbar(
     ThemeData theme,
@@ -388,7 +503,9 @@ class _ReaderPageState extends State<ReaderPage> {
         if (settings.showPageCounter)
           Center(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8,
+              ),
               child: Text(
                 _totalPages > 0
                     ? '$_currentPage / $_totalPages'
@@ -398,26 +515,40 @@ class _ReaderPageState extends State<ReaderPage> {
             ),
           ),
         IconButton(
-          onPressed: canNavigate && _currentPage > 1
-              ? _goToPreviousPage
-              : null,
-          icon: const Icon(Icons.chevron_left_rounded),
+          onPressed:
+              canNavigate && _currentPage > 1
+                  ? _goToPreviousPage
+                  : null,
+          icon: const Icon(
+            Icons.chevron_left_rounded,
+          ),
           tooltip: 'Previous page',
         ),
         IconButton(
-          onPressed: canNavigate && _currentPage < _totalPages
-              ? _goToNextPage
-              : null,
-          icon: const Icon(Icons.chevron_right_rounded),
+          onPressed:
+              canNavigate &&
+                      _currentPage < _totalPages
+                  ? _goToNextPage
+                  : null,
+          icon: const Icon(
+            Icons.chevron_right_rounded,
+          ),
           tooltip: 'Next page',
         ),
       ],
     );
   }
 
+  // --------------------------------------------------
+  // PROGRESS BAR
+  // --------------------------------------------------
+
   Widget _buildProgressBar() {
     final progress = _totalPages > 0
-        ? (_currentPage / _totalPages).clamp(0.0, 1.0)
+        ? (_currentPage / _totalPages).clamp(
+            0.0,
+            1.0,
+          )
         : null;
 
     return LinearProgressIndicator(
@@ -427,6 +558,10 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
+  // --------------------------------------------------
+  // DISPOSE
+  // --------------------------------------------------
+
   @override
   void dispose() {
     _toolbarTimer?.cancel();
@@ -434,6 +569,10 @@ class _ReaderPageState extends State<ReaderPage> {
     widget.settingsController.removeListener(
       _handleSettingsChanged,
     );
+
+    WidgetsBinding.instance.removeObserver(this);
+
+    _queueWakelockChange(false);
 
     final session = _session;
 
@@ -444,26 +583,40 @@ class _ReaderPageState extends State<ReaderPage> {
     super.dispose();
   }
 
+  // --------------------------------------------------
+  // BUILD
+  // --------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: widget.settingsController,
       builder: (context, child) {
-        final settings = widget.settingsController.settings;
+        final settings =
+            widget.settingsController.settings;
+
         final theme = Theme.of(context);
 
-        final toolbarVisible = _shouldShowToolbar(settings);
+        final toolbarVisible =
+            _shouldShowToolbar(settings);
 
         final toolbarAtTop =
-            settings.toolbarPosition == ReaderToolbarPosition.top;
+            settings.toolbarPosition ==
+                ReaderToolbarPosition.top;
 
         final toolbarAtBottom =
-            settings.toolbarPosition == ReaderToolbarPosition.bottom;
+            settings.toolbarPosition ==
+                ReaderToolbarPosition.bottom;
 
         return Scaffold(
-          backgroundColor: _backgroundColor(settings.background),
+          backgroundColor: _backgroundColor(
+            settings.background,
+          ),
           appBar: toolbarVisible && toolbarAtTop
-              ? _buildTopToolbar(theme, settings)
+              ? _buildTopToolbar(
+                  theme,
+                  settings,
+                )
               : null,
           body: Column(
             children: [
@@ -471,9 +624,11 @@ class _ReaderPageState extends State<ReaderPage> {
                   toolbarAtTop &&
                   settings.showProgressBar)
                 _buildProgressBar(),
+
               Expanded(
                 child: Listener(
-                  onPointerDown: _handleReaderInteraction,
+                  onPointerDown:
+                      _handleReaderInteraction,
                   child: _isLoading
                       ? _buildLoadingView()
                       : _errorMessage != null
@@ -484,10 +639,13 @@ class _ReaderPageState extends State<ReaderPage> {
                                   color: _backgroundColor(
                                     settings.background,
                                   ),
-                                  child: _session!.buildView(context),
+                                  child: _session!.buildView(
+                                    context,
+                                  ),
                                 ),
                 ),
               ),
+
               if (toolbarVisible &&
                   toolbarAtBottom &&
                   settings.showProgressBar)
@@ -499,7 +657,10 @@ class _ReaderPageState extends State<ReaderPage> {
                       toolbarAtBottom &&
                       !_isLoading &&
                       _errorMessage == null
-                  ? _buildPageControls(theme, settings)
+                  ? _buildPageControls(
+                      theme,
+                      settings,
+                    )
                   : null,
         );
       },
