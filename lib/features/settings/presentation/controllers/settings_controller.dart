@@ -8,8 +8,12 @@ class SettingsController extends ChangeNotifier {
 
   ThemeSettings _settings = const ThemeSettings();
 
+  Future<void> _saveQueue = Future<void>.value();
+
   bool _isInitialized = false;
   bool _isLoading = false;
+
+  String? _errorMessage;
 
   SettingsController(this._settingsService);
 
@@ -18,6 +22,8 @@ class SettingsController extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
 
   bool get isLoading => _isLoading;
+
+  String? get errorMessage => _errorMessage;
 
   Future<void> initialize() async {
     if (_isInitialized || _isLoading) return;
@@ -28,6 +34,10 @@ class SettingsController extends ChangeNotifier {
     try {
       _settings = await _settingsService.loadThemeSettings();
       _isInitialized = true;
+      _errorMessage = null;
+    } catch (error) {
+      _errorMessage = error.toString();
+      rethrow;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -49,11 +59,36 @@ class SettingsController extends ChangeNotifier {
   }
 
   Future<void> _save(ThemeSettings newSettings) async {
-    await _settingsService.saveThemeSettings(
-      newSettings,
-    );
+    final previousSettings = _settings;
 
     _settings = newSettings;
+    _errorMessage = null;
+
     notifyListeners();
+
+    final saveOperation = _saveQueue.then((_) async {
+      await _settingsService.saveThemeSettings(
+        newSettings,
+      );
+
+      if (identical(_settings, newSettings)) {
+        _errorMessage = null;
+      }
+    });
+
+    _saveQueue = saveOperation.catchError((Object error) {
+      if (identical(_settings, newSettings)) {
+        _settings = previousSettings;
+        _errorMessage = error.toString();
+        notifyListeners();
+      }
+    });
+
+    await _saveQueue;
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
   }
 }
