@@ -178,8 +178,6 @@ class ArchiveReaderSession implements ReaderSession {
       );
     }
 
-    _currentPage = page;
-
     if (_pageController.hasClients) {
       await _pageController.animateToPage(
         page - 1,
@@ -187,6 +185,8 @@ class ArchiveReaderSession implements ReaderSession {
         curve: Curves.easeInOut,
       );
     } else {
+      _currentPage = page;
+
       _onProgressChanged?.call(
         _currentPage,
         pageCount,
