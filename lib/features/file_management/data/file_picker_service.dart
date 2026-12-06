@@ -1,6 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 
-import '../../../../core/utils/file_extensions.dart';
+import '../../../core/utils/file_extensions.dart';
 import '../domain/models/selected_file.dart';
 import '../domain/services/file_selection_service.dart';
 
