@@ -28,7 +28,9 @@ class ReadingHistoryController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   Future<void> initialize() async {
-    if (_isInitialized || _isLoading) return;
+    if (_isInitialized || _isLoading) {
+      return;
+    }
 
     await loadHistory();
   }
@@ -52,6 +54,92 @@ class ReadingHistoryController extends ChangeNotifier {
     }
   }
 
+  Future<void> recordOpened({
+    required String path,
+    required String name,
+    required String extension,
+    required int fileSize,
+  }) async {
+    if (!_isInitialized) {
+      await loadHistory();
+    }
+
+    ReadingHistoryEntry? previousEntry;
+
+    for (final entry in _entries) {
+      if (entry.path == path) {
+        previousEntry = entry;
+        break;
+      }
+    }
+
+    final newEntry = ReadingHistoryEntry(
+      path: path,
+      name: name,
+      extension: extension,
+      fileSize: fileSize,
+      currentPage: previousEntry?.currentPage ?? 1,
+      totalPages: previousEntry?.totalPages ?? 0,
+      lastOpenedAt: DateTime.now(),
+    );
+
+    try {
+      await _historyService.addOrUpdate(newEntry);
+
+      _entries.removeWhere(
+        (entry) => entry.path == path,
+      );
+
+      _entries.insert(0, newEntry);
+
+      notifyListeners();
+    } catch (error) {
+      _errorMessage = error.toString();
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> updateProgress({
+    required String path,
+    required int currentPage,
+    required int totalPages,
+  }) async {
+    if (currentPage < 1 || totalPages < 1) {
+      return;
+    }
+
+    try {
+      await _historyService.updateProgress(
+        path: path,
+        currentPage: currentPage,
+        totalPages: totalPages,
+      );
+
+      final index = _entries.indexWhere(
+        (entry) => entry.path == path,
+      );
+
+      if (index == -1) return;
+
+      _entries[index] = _entries[index].copyWith(
+        currentPage: currentPage,
+        totalPages: totalPages,
+        lastOpenedAt: DateTime.now(),
+      );
+
+      _entries.sort(
+        (a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt),
+      );
+
+      notifyListeners();
+    } catch (error) {
+      _errorMessage = error.toString();
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<void> removeEntry(String path) async {
     try {
       await _historyService.remove(path);
@@ -71,8 +159,10 @@ class ReadingHistoryController extends ChangeNotifier {
   Future<void> clearHistory() async {
     try {
       await _historyService.clear();
+
       _entries = [];
       _errorMessage = null;
+
       notifyListeners();
     } catch (error) {
       _errorMessage = error.toString();
