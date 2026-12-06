@@ -81,9 +81,7 @@ class _SettingsPageState extends State<SettingsPage> {
               Text(
                 'Choose the color that defines your '
                 'reading experience.',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
 
               const SizedBox(height: 18),
@@ -91,6 +89,35 @@ class _SettingsPageState extends State<SettingsPage> {
               _buildColorSelector(
                 settings.accentColorValue,
                 controller,
+              ),
+
+              const SizedBox(height: 32),
+
+              _buildSectionTitle(
+                context,
+                'Reading experience',
+              ),
+
+              const SizedBox(height: 8),
+
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.chrome_reader_mode_rounded,
+                  ),
+                  title: const Text('Reader settings'),
+                  subtitle: const Text(
+                    'Customize layout, background and controls.',
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                  ),
+                  onTap: () {
+                    Navigator.of(context).pushNamed(
+                      '/reader-settings',
+                    );
+                  },
+                ),
               ),
             ],
           ),
