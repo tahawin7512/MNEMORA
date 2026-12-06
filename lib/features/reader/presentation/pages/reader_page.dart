@@ -10,6 +10,7 @@ import '../../domain/models/reader_settings.dart';
 import '../../domain/services/reader_engine_registry.dart';
 import '../../domain/services/reader_session.dart';
 import '../controllers/reader_settings_controller.dart';
+import '../../domain/services/direction_aware_reader_session.dart';
 
 class ReaderPage extends StatefulWidget {
   final StoredFile file;
