@@ -21,11 +21,11 @@ abstract final class FileExtensions {
     'webp',
   ];
 
-  static const List<String> get all => [
-        ...documents,
-        ...archives,
-        ...images,
-      ];
+  static const List<String> all = [
+    ...documents,
+    ...archives,
+    ...images,
+  ];
 
   static bool isSupported(String extension) {
     return all.contains(
