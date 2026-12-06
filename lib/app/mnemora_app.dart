@@ -5,6 +5,8 @@ import '../core/storage/storage_service.dart';
 import '../core/theme/app_theme_factory.dart';
 import '../features/file_management/file_management_factory.dart';
 import '../features/file_management/presentation/controllers/file_management_controller.dart';
+import '../features/history/history_factory.dart';
+import '../features/history/presentation/controllers/reading_history_controller.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/settings/data/local_settings_service.dart';
 import '../features/settings/domain/models/theme_settings.dart';
@@ -14,15 +16,18 @@ import '../features/settings/presentation/pages/settings_page.dart';
 class _AppDependencies {
   final SettingsController settingsController;
   final FileManagementController fileManagementController;
+  final ReadingHistoryController historyController;
 
   const _AppDependencies({
     required this.settingsController,
     required this.fileManagementController,
+    required this.historyController,
   });
 
   void dispose() {
     settingsController.dispose();
     fileManagementController.dispose();
+    historyController.dispose();
   }
 }
 
@@ -53,9 +58,12 @@ class _MnemoraAppState extends State<MnemoraApp> {
     final fileManagementController =
         FileManagementFactory.create(storage);
 
+    final historyController = HistoryFactory.create(storage);
+
     return _AppDependencies(
       settingsController: settingsController,
       fileManagementController: fileManagementController,
+      historyController: historyController,
     );
   }
 
@@ -135,6 +143,7 @@ class _MnemoraAppState extends State<MnemoraApp> {
               home: HomePage(
                 fileManagementController:
                     dependencies.fileManagementController,
+                historyController: dependencies.historyController,
               ),
               routes: {
                 '/settings': (context) => SettingsPage(
