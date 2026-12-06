@@ -15,12 +15,16 @@ class ArchiveReaderSession
   final List<File> images;
   final Directory cacheDirectory;
 
-  late PageController _pageController;
+  late final PageController _pageController;
+  late final ScrollController _scrollController;
 
   int _currentPage;
+  double _viewportHeight = 0;
+
   bool _isDisposed = false;
   bool _hasBuiltView = false;
   bool _initialProgressReported = false;
+  bool _verticalInitialPositionApplied = false;
 
   ReaderNavigationDirection _navigationDirection =
       ReaderNavigationDirection.leftToRight;
@@ -40,6 +44,51 @@ class ArchiveReaderSession
     _pageController = PageController(
       initialPage: _currentPage - 1,
     );
+
+    _scrollController = ScrollController();
+    _scrollController.addListener(_handleVerticalScroll);
+  }
+
+  static int _normalizeInitialPage(
+    int requestedPage,
+    int totalPages,
+  ) {
+    if (totalPages <= 0) return 1;
+    return requestedPage.clamp(1, totalPages);
+  }
+
+  bool get _isReverse =>
+      _navigationDirection ==
+      ReaderNavigationDirection.rightToLeft;
+
+  bool get _isDoublePage =>
+      _pageLayout == ReaderPageLayout.double;
+
+  bool get _isVertical =>
+      _pageLayout == ReaderPageLayout.verticalContinuous;
+
+  int get _viewCount {
+    if (_isDoublePage) {
+      return (images.length + 1) ~/ 2;
+    }
+
+    return images.length;
+  }
+
+  int _viewIndexForPage(int page) {
+    if (_isDoublePage) {
+      return (page - 1) ~/ 2;
+    }
+
+    return page - 1;
+  }
+
+  int _pageForViewIndex(int index) {
+    if (_isDoublePage) {
+      return (index * 2) + 1;
+    }
+
+    return index + 1;
   }
 
   @override
@@ -61,53 +110,30 @@ class ArchiveReaderSession
     }
 
     _pageLayout = layout;
+    _verticalInitialPositionApplied = false;
 
-    final targetIndex = _viewIndexForPage(_currentPage);
-    _currentPage = _pageForViewIndex(targetIndex);
-
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(targetIndex);
-    } else {
-      _pageController.dispose();
-      _pageController = PageController(
-        initialPage: targetIndex,
+    if (!_isVertical && _isDoublePage) {
+      _currentPage = _pageForViewIndex(
+        _viewIndexForPage(_currentPage),
       );
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isDisposed) return;
+
+      if (_isVertical) {
+        _applyVerticalInitialPosition();
+      } else if (_pageController.hasClients) {
+        _pageController.jumpToPage(
+          _viewIndexForPage(_currentPage),
+        );
+      }
+    });
 
     _onProgressChanged?.call(
       _currentPage,
       pageCount,
     );
-  }
-
-  bool get _isReverse =>
-      _navigationDirection ==
-      ReaderNavigationDirection.rightToLeft;
-
-  bool get _isDoublePage =>
-      _pageLayout == ReaderPageLayout.double;
-
-  int get _viewCount {
-    if (!_isDoublePage) return images.length;
-    return (images.length + 1) ~/ 2;
-  }
-
-  static int _normalizeInitialPage(
-    int requestedPage,
-    int totalPages,
-  ) {
-    if (totalPages <= 0) return 1;
-    return requestedPage.clamp(1, totalPages);
-  }
-
-  int _viewIndexForPage(int page) {
-    if (!_isDoublePage) return page - 1;
-    return (page - 1) ~/ 2;
-  }
-
-  int _pageForViewIndex(int index) {
-    if (!_isDoublePage) return index + 1;
-    return (index * 2) + 1;
   }
 
   @override
@@ -155,17 +181,66 @@ class ArchiveReaderSession
     });
   }
 
-  void _handlePageChanged(int index) {
+  void _notifyProgress(int page) {
     if (_isDisposed) return;
 
-    final newPage = _pageForViewIndex(index);
-    if (_currentPage == newPage) return;
+    final normalizedPage = _normalizeInitialPage(
+      page,
+      pageCount,
+    );
 
-    _currentPage = newPage;
+    if (_currentPage == normalizedPage) return;
+
+    _currentPage = normalizedPage;
 
     _onProgressChanged?.call(
       _currentPage,
       pageCount,
+    );
+  }
+
+  void _handlePageChanged(int index) {
+    if (_isDisposed || _isVertical) return;
+
+    _notifyProgress(
+      _pageForViewIndex(index),
+    );
+  }
+
+  void _handleVerticalScroll() {
+    if (_isDisposed ||
+        !_isVertical ||
+        !_scrollController.hasClients ||
+        _viewportHeight <= 0) {
+      return;
+    }
+
+    final index = (
+      _scrollController.offset / _viewportHeight
+    ).round();
+
+    _notifyProgress(index + 1);
+  }
+
+  void _applyVerticalInitialPosition() {
+    if (_isDisposed ||
+        !_isVertical ||
+        !_scrollController.hasClients ||
+        _viewportHeight <= 0 ||
+        _verticalInitialPositionApplied) {
+      return;
+    }
+
+    _verticalInitialPositionApplied = true;
+
+    final targetOffset =
+        (_currentPage - 1) * _viewportHeight;
+
+    _scrollController.jumpTo(
+      targetOffset.clamp(
+        0.0,
+        _scrollController.position.maxScrollExtent,
+      ),
     );
   }
 
@@ -207,20 +282,26 @@ class ArchiveReaderSession
     );
   }
 
-  Widget _buildSpread(int index) {
-    final firstImageIndex = index * 2;
-    final secondImageIndex = firstImageIndex + 1;
+  Widget _buildSinglePage(int index) {
+    return Center(
+      child: _buildImage(images[index]),
+    );
+  }
+
+  Widget _buildDoublePage(int index) {
+    final firstIndex = index * 2;
+    final secondIndex = firstIndex + 1;
 
     final firstPage = Expanded(
       child: Center(
-        child: _buildImage(images[firstImageIndex]),
+        child: _buildImage(images[firstIndex]),
       ),
     );
 
     final secondPage = Expanded(
-      child: secondImageIndex < images.length
+      child: secondIndex < images.length
           ? Center(
-              child: _buildImage(images[secondImageIndex]),
+              child: _buildImage(images[secondIndex]),
             )
           : const SizedBox.shrink(),
     );
@@ -229,6 +310,29 @@ class ArchiveReaderSession
       children: _isReverse
           ? [secondPage, firstPage]
           : [firstPage, secondPage],
+    );
+  }
+
+  Widget _buildVerticalView(double height) {
+    _viewportHeight = height;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyVerticalInitialPosition();
+    });
+
+    return ListView.builder(
+      controller: _scrollController,
+      scrollDirection: Axis.vertical,
+      itemCount: images.length,
+      itemBuilder: (context, index) {
+        return SizedBox(
+          height: height,
+          width: double.infinity,
+          child: Center(
+            child: _buildImage(images[index]),
+          ),
+        );
+      },
     );
   }
 
@@ -245,18 +349,26 @@ class ArchiveReaderSession
 
     return ColoredBox(
       color: Colors.black,
-      child: PageView.builder(
-        controller: _pageController,
-        reverse: _isReverse,
-        itemCount: _viewCount,
-        onPageChanged: _handlePageChanged,
-        itemBuilder: (context, index) {
-          if (_isDoublePage) {
-            return _buildSpread(index);
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (_isVertical) {
+            return _buildVerticalView(
+              constraints.maxHeight,
+            );
           }
 
-          return Center(
-            child: _buildImage(images[index]),
+          return PageView.builder(
+            controller: _pageController,
+            reverse: _isReverse,
+            itemCount: _viewCount,
+            onPageChanged: _handlePageChanged,
+            itemBuilder: (context, index) {
+              if (_isDoublePage) {
+                return _buildDoublePage(index);
+              }
+
+              return _buildSinglePage(index);
+            },
           );
         },
       ),
@@ -276,6 +388,27 @@ class ArchiveReaderSession
       );
     }
 
+    if (_isVertical) {
+      if (_scrollController.hasClients &&
+          _viewportHeight > 0) {
+        final targetOffset =
+            (page - 1) * _viewportHeight;
+
+        await _scrollController.animateTo(
+          targetOffset.clamp(
+            0.0,
+            _scrollController.position.maxScrollExtent,
+          ),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInOut,
+        );
+      } else {
+        _notifyProgress(page);
+      }
+
+      return;
+    }
+
     final targetIndex = _viewIndexForPage(page);
     final targetPage = _pageForViewIndex(targetIndex);
 
@@ -286,12 +419,7 @@ class ArchiveReaderSession
         curve: Curves.easeInOut,
       );
     } else {
-      _currentPage = targetPage;
-
-      _onProgressChanged?.call(
-        _currentPage,
-        pageCount,
-      );
+      _notifyProgress(targetPage);
     }
   }
 
@@ -334,7 +462,12 @@ class ArchiveReaderSession
     _isDisposed = true;
     _onProgressChanged = null;
 
+    _scrollController.removeListener(
+      _handleVerticalScroll,
+    );
+
     _pageController.dispose();
+    _scrollController.dispose();
 
     if (await cacheDirectory.exists()) {
       await cacheDirectory.delete(
@@ -343,3 +476,4 @@ class ArchiveReaderSession
     }
   }
         }
+
