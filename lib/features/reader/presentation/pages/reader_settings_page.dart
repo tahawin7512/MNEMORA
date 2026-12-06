@@ -28,6 +28,8 @@ class ReaderSettingsPage extends StatelessWidget {
         return 'Single page';
       case ReaderPageLayout.double:
         return 'Double page';
+      case ReaderPageLayout.verticalContinuous:
+        return 'Vertical continuous';
     }
   }
 
