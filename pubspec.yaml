@@ -19,6 +19,7 @@ dependencies:
   pdfrx: ^1.0.5
   archive: ^4.7.1
   webview_flutter: ^4.7.0
+  wakelock_plus: ^1.3.3
 
 dev_dependencies:
   flutter_test:
