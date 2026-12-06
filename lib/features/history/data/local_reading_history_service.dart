@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../../../../core/constants/app_constants.dart';
@@ -11,10 +12,33 @@ class LocalReadingHistoryService
     implements ReadingHistoryService {
   final StorageService _storage;
 
+  Future<void> _operationQueue = Future<void>.value();
+
   LocalReadingHistoryService(this._storage);
 
+  Future<T> _runExclusive<T>(
+    Future<T> Function() operation,
+  ) {
+    final completer = Completer<T>();
+
+    _operationQueue = _operationQueue.then((_) async {
+      try {
+        final result = await operation();
+        completer.complete(result);
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+
+    return completer.future;
+  }
+
   @override
-  Future<List<ReadingHistoryEntry>> getHistory() async {
+  Future<List<ReadingHistoryEntry>> getHistory() {
+    return _runExclusive(_readHistory);
+  }
+
+  Future<List<ReadingHistoryEntry>> _readHistory() async {
     final raw = await _storage.getString(
       StorageKeys.readingHistory,
     );
@@ -80,21 +104,23 @@ class LocalReadingHistoryService
   @override
   Future<void> addOrUpdate(
     ReadingHistoryEntry entry,
-  ) async {
-    final entries = await getHistory();
+  ) {
+    return _runExclusive(() async {
+      final entries = await _readHistory();
 
-    entries.removeWhere(
-      (item) => item.path == entry.path,
-    );
+      entries.removeWhere(
+        (item) => item.path == entry.path,
+      );
 
-    entries.insert(
-      0,
-      entry.copyWith(
-        lastOpenedAt: DateTime.now(),
-      ),
-    );
+      entries.insert(
+        0,
+        entry.copyWith(
+          lastOpenedAt: DateTime.now(),
+        ),
+      );
 
-    await _save(entries);
+      await _save(entries);
+    });
   }
 
   @override
@@ -102,39 +128,45 @@ class LocalReadingHistoryService
     required String path,
     required int currentPage,
     required int totalPages,
-  }) async {
-    final entries = await getHistory();
+  }) {
+    return _runExclusive(() async {
+      final entries = await _readHistory();
 
-    final index = entries.indexWhere(
-      (entry) => entry.path == path,
-    );
+      final index = entries.indexWhere(
+        (entry) => entry.path == path,
+      );
 
-    if (index == -1) return;
+      if (index == -1) return;
 
-    entries[index] = entries[index].copyWith(
-      currentPage: currentPage,
-      totalPages: totalPages,
-      lastOpenedAt: DateTime.now(),
-    );
+      entries[index] = entries[index].copyWith(
+        currentPage: currentPage,
+        totalPages: totalPages,
+        lastOpenedAt: DateTime.now(),
+      );
 
-    await _save(entries);
+      await _save(entries);
+    });
   }
 
   @override
-  Future<void> remove(String path) async {
-    final entries = await getHistory();
+  Future<void> remove(String path) {
+    return _runExclusive(() async {
+      final entries = await _readHistory();
 
-    entries.removeWhere(
-      (entry) => entry.path == path,
-    );
+      entries.removeWhere(
+        (entry) => entry.path == path,
+      );
 
-    await _save(entries);
+      await _save(entries);
+    });
   }
 
   @override
-  Future<void> clear() async {
-    await _storage.remove(
-      StorageKeys.readingHistory,
-    );
+  Future<void> clear() {
+    return _runExclusive(() async {
+      await _storage.remove(
+        StorageKeys.readingHistory,
+      );
+    });
   }
 }
