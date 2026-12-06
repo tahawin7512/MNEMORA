@@ -1,5 +1,5 @@
-import '../../../../core/storage/storage_keys.dart';
-import '../../../../core/storage/storage_service.dart';
+import '../../../core/storage/storage_keys.dart';
+import '../../../core/storage/storage_service.dart';
 
 import '../domain/models/theme_settings.dart';
 import '../domain/services/settings_service.dart';
