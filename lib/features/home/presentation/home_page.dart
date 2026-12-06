@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../file_management/domain/models/stored_file.dart';
 import '../../file_management/presentation/controllers/file_management_controller.dart';
+import '../../history/presentation/controllers/reading_history_controller.dart';
+import '../../history/presentation/pages/history_page.dart';
 
 class HomePage extends StatefulWidget {
   final FileManagementController fileManagementController;
+  final ReadingHistoryController historyController;
 
   const HomePage({
     super.key,
     required this.fileManagementController,
+    required this.historyController,
   });
 
   @override
@@ -37,9 +41,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final importedFile = await _controller.importSelectedFile();
 
-      if (!mounted || importedFile == null) {
-        return;
-      }
+      if (!mounted || importedFile == null) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -59,10 +61,18 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  void _openHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => HistoryPage(
+          controller: widget.historyController,
+        ),
+      ),
+    );
+  }
+
   String _formatFileSize(int bytes) {
-    if (bytes < 1024) {
-      return '$bytes B';
-    }
+    if (bytes < 1024) return '$bytes B';
 
     if (bytes < 1024 * 1024) {
       return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -128,6 +138,11 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const Spacer(),
+        IconButton(
+          tooltip: 'Reading history',
+          onPressed: _openHistory,
+          icon: const Icon(Icons.history_rounded),
+        ),
         IconButton(
           tooltip: 'Settings',
           onPressed: () {
