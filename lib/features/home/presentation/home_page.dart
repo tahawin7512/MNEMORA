@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
-
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
@@ -25,14 +24,14 @@ class HomePage extends StatelessWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: AppColors.turquoise.withValues(
+                      color: colorScheme.primary.withValues(
                         alpha: 0.14,
                       ),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.auto_stories_rounded,
-                      color: AppColors.turquoise,
+                      color: colorScheme.primary,
                       size: 25,
                     ),
                   ),
@@ -74,7 +73,7 @@ class HomePage extends StatelessWidget {
               Text(
                 'A place for everything you love to read.',
                 style: theme.textTheme.bodyLarge?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(
+                  color: colorScheme.onSurface.withValues(
                     alpha: 0.65,
                   ),
                 ),
@@ -88,7 +87,7 @@ class HomePage extends StatelessWidget {
                     Icon(
                       Icons.menu_book_rounded,
                       size: 76,
-                      color: AppColors.turquoise.withValues(
+                      color: colorScheme.primary.withValues(
                         alpha: 0.75,
                       ),
                     ),
@@ -108,7 +107,7 @@ class HomePage extends StatelessWidget {
                       'Your reading collection will appear here.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
+                        color: colorScheme.onSurface.withValues(
                           alpha: 0.6,
                         ),
                       ),
