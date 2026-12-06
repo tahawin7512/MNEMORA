@@ -1,0 +1,103 @@
+import 'package:flutter/foundation.dart';
+
+import '../../domain/models/stored_file.dart';
+import '../../domain/services/library_service.dart';
+import '../../domain/use_cases/import_selected_file_use_case.dart';
+
+class FileManagementController extends ChangeNotifier {
+  final ImportSelectedFileUseCase _importSelectedFileUseCase;
+  final LibraryService _libraryService;
+
+  List<StoredFile> _files = [];
+
+  bool _isLoading = false;
+  bool _isImporting = false;
+  bool _isInitialized = false;
+
+  String? _errorMessage;
+
+  FileManagementController({
+    required ImportSelectedFileUseCase importSelectedFileUseCase,
+    required LibraryService libraryService,
+  })  : _importSelectedFileUseCase = importSelectedFileUseCase,
+        _libraryService = libraryService;
+
+  List<StoredFile> get files => List.unmodifiable(_files);
+
+  bool get isLoading => _isLoading;
+
+  bool get isImporting => _isImporting;
+
+  bool get isInitialized => _isInitialized;
+
+  String? get errorMessage => _errorMessage;
+
+  bool get isEmpty => _files.isEmpty;
+
+  int get fileCount => _files.length;
+
+  Future<void> initialize() async {
+    if (_isInitialized || _isLoading) {
+      return;
+    }
+
+    await loadLibrary();
+    _isInitialized = true;
+  }
+
+  Future<void> loadLibrary() async {
+    if (_isLoading) {
+      return;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _files = await _libraryService.getItems();
+    } catch (error) {
+      _errorMessage = error.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<StoredFile?> importSelectedFile() async {
+    if (_isImporting) {
+      return null;
+    }
+
+    _isImporting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final importedFile =
+          await _importSelectedFileUseCase.execute();
+
+      if (importedFile != null) {
+        _files = await _libraryService.getItems();
+      }
+
+      return importedFile;
+    } catch (error) {
+      _errorMessage = error.toString();
+      rethrow;
+    } finally {
+      _isImporting = false;
+      notifyListeners();
+    }
+  }
+
+  void clearError() {
+    if (_errorMessage == null) {
+      return;
+    }
+
+    _errorMessage = null;
+    notifyListeners();
+  }
+}
