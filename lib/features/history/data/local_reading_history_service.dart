@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import '../../../../core/constants/app_constants.dart';
-import '../../../../core/storage/storage_keys.dart';
-import '../../../../core/storage/storage_service.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/storage/storage_keys.dart';
+import '../../../core/storage/storage_service.dart';
 
 import '../domain/models/reading_history_entry.dart';
 import '../domain/services/reading_history_service.dart';
