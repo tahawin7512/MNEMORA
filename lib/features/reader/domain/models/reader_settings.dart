@@ -7,6 +7,7 @@ enum ReaderToolbarPosition {
 enum ReaderPageLayout {
   single,
   double,
+  verticalContinuous,
 }
 
 enum ReaderNavigationDirection {
