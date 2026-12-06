@@ -5,13 +5,17 @@ import 'package:flutter/material.dart';
 import '../../../domain/models/reader_settings.dart';
 import '../../../domain/services/reader_session.dart';
 import '../../../domain/services/direction_aware_reader_session.dart';
+import '../../../domain/services/page_layout_aware_reader_session.dart';
 
 class ArchiveReaderSession
-    implements ReaderSession, DirectionAwareReaderSession {
+    implements
+        ReaderSession,
+        DirectionAwareReaderSession,
+        PageLayoutAwareReaderSession {
   final List<File> images;
   final Directory cacheDirectory;
 
-  late final PageController _pageController;
+  late PageController _pageController;
 
   int _currentPage;
   bool _isDisposed = false;
@@ -20,6 +24,8 @@ class ArchiveReaderSession
 
   ReaderNavigationDirection _navigationDirection =
       ReaderNavigationDirection.leftToRight;
+
+  ReaderPageLayout _pageLayout = ReaderPageLayout.single;
 
   ReaderProgressCallback? _onProgressChanged;
 
@@ -46,23 +52,62 @@ class ArchiveReaderSession
     }
 
     _navigationDirection = direction;
+  }
 
-    // PageView reads reverse during its next build.
+  @override
+  set pageLayout(ReaderPageLayout layout) {
+    if (_isDisposed || _pageLayout == layout) {
+      return;
+    }
+
+    _pageLayout = layout;
+
+    final targetIndex = _viewIndexForPage(_currentPage);
+    _currentPage = _pageForViewIndex(targetIndex);
+
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(targetIndex);
+    } else {
+      _pageController.dispose();
+      _pageController = PageController(
+        initialPage: targetIndex,
+      );
+    }
+
+    _onProgressChanged?.call(
+      _currentPage,
+      pageCount,
+    );
   }
 
   bool get _isReverse =>
       _navigationDirection ==
       ReaderNavigationDirection.rightToLeft;
 
+  bool get _isDoublePage =>
+      _pageLayout == ReaderPageLayout.double;
+
+  int get _viewCount {
+    if (!_isDoublePage) return images.length;
+    return (images.length + 1) ~/ 2;
+  }
+
   static int _normalizeInitialPage(
     int requestedPage,
     int totalPages,
   ) {
-    if (totalPages <= 0) {
-      return 1;
-    }
-
+    if (totalPages <= 0) return 1;
     return requestedPage.clamp(1, totalPages);
+  }
+
+  int _viewIndexForPage(int page) {
+    if (!_isDoublePage) return page - 1;
+    return (page - 1) ~/ 2;
+  }
+
+  int _pageForViewIndex(int index) {
+    if (!_isDoublePage) return index + 1;
+    return (index * 2) + 1;
   }
 
   @override
@@ -113,8 +158,7 @@ class ArchiveReaderSession
   void _handlePageChanged(int index) {
     if (_isDisposed) return;
 
-    final newPage = index + 1;
-
+    final newPage = _pageForViewIndex(index);
     if (_currentPage == newPage) return;
 
     _currentPage = newPage;
@@ -122,6 +166,69 @@ class ArchiveReaderSession
     _onProgressChanged?.call(
       _currentPage,
       pageCount,
+    );
+  }
+
+  Widget _buildImage(File imageFile) {
+    return InteractiveViewer(
+      minScale: 1,
+      maxScale: 5,
+      constrained: true,
+      child: Image.file(
+        imageFile,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (
+          context,
+          error,
+          stackTrace,
+        ) {
+          return const Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.broken_image_outlined,
+                  color: Colors.white70,
+                  size: 48,
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'Unable to display this image.',
+                  style: TextStyle(
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSpread(int index) {
+    final firstImageIndex = index * 2;
+    final secondImageIndex = firstImageIndex + 1;
+
+    final firstPage = Expanded(
+      child: Center(
+        child: _buildImage(images[firstImageIndex]),
+      ),
+    );
+
+    final secondPage = Expanded(
+      child: secondImageIndex < images.length
+          ? Center(
+              child: _buildImage(images[secondImageIndex]),
+            )
+          : const SizedBox.shrink(),
+    );
+
+    return Row(
+      children: _isReverse
+          ? [secondPage, firstPage]
+          : [firstPage, secondPage],
     );
   }
 
@@ -141,45 +248,15 @@ class ArchiveReaderSession
       child: PageView.builder(
         controller: _pageController,
         reverse: _isReverse,
-        itemCount: images.length,
+        itemCount: _viewCount,
         onPageChanged: _handlePageChanged,
         itemBuilder: (context, index) {
+          if (_isDoublePage) {
+            return _buildSpread(index);
+          }
+
           return Center(
-            child: InteractiveViewer(
-              minScale: 1,
-              maxScale: 5,
-              constrained: true,
-              child: Image.file(
-                images[index],
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (
-                  context,
-                  error,
-                  stackTrace,
-                ) {
-                  return const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.broken_image_outlined,
-                          color: Colors.white70,
-                          size: 48,
-                        ),
-                        SizedBox(height: 12),
-                        Text(
-                          'Unable to display this image.',
-                          style: TextStyle(
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
+            child: _buildImage(images[index]),
           );
         },
       ),
@@ -199,14 +276,17 @@ class ArchiveReaderSession
       );
     }
 
+    final targetIndex = _viewIndexForPage(page);
+    final targetPage = _pageForViewIndex(targetIndex);
+
     if (_pageController.hasClients) {
       await _pageController.animateToPage(
-        page - 1,
+        targetIndex,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeInOut,
       );
     } else {
-      _currentPage = page;
+      _currentPage = targetPage;
 
       _onProgressChanged?.call(
         _currentPage,
@@ -219,8 +299,11 @@ class ArchiveReaderSession
   Future<void> nextPage() async {
     _ensureNotDisposed();
 
-    if (_currentPage < pageCount) {
-      await goToPage(_currentPage + 1);
+    final step = _isDoublePage ? 2 : 1;
+    final targetPage = _currentPage + step;
+
+    if (targetPage <= pageCount) {
+      await goToPage(targetPage);
     }
   }
 
@@ -228,8 +311,11 @@ class ArchiveReaderSession
   Future<void> previousPage() async {
     _ensureNotDisposed();
 
-    if (_currentPage > 1) {
-      await goToPage(_currentPage - 1);
+    final step = _isDoublePage ? 2 : 1;
+    final targetPage = _currentPage - step;
+
+    if (targetPage >= 1) {
+      await goToPage(targetPage);
     }
   }
 
@@ -256,4 +342,4 @@ class ArchiveReaderSession
       );
     }
   }
-}
+        }
