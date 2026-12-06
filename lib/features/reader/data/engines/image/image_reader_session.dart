@@ -10,6 +10,7 @@ class ImageReaderSession implements ReaderSession {
   bool _isDisposed = false;
   bool _hasBuiltView = false;
   bool _progressScheduled = false;
+  bool _progressReported = false;
 
   ReaderProgressCallback? _onProgressChanged;
 
@@ -38,6 +39,7 @@ class ImageReaderSession implements ReaderSession {
   void _scheduleProgressNotification() {
     if (_isDisposed ||
         _progressScheduled ||
+        _progressReported ||
         _onProgressChanged == null) {
       return;
     }
@@ -47,7 +49,9 @@ class ImageReaderSession implements ReaderSession {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _progressScheduled = false;
 
-      if (_isDisposed) return;
+      if (_isDisposed || _progressReported) return;
+
+      _progressReported = true;
 
       _onProgressChanged?.call(1, 1);
     });
