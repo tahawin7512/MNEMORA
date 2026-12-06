@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,6 +10,7 @@ import '../../domain/models/reader_settings.dart';
 import '../../domain/services/reader_engine_registry.dart';
 import '../../domain/services/reader_session.dart';
 import '../../domain/services/direction_aware_reader_session.dart';
+import '../../domain/services/page_layout_aware_reader_session.dart';
 import '../controllers/reader_settings_controller.dart';
 
 class ReaderPage extends StatefulWidget {
@@ -109,6 +109,19 @@ class _ReaderPageState extends State<ReaderPage>
   }
 
   // --------------------------------------------------
+  // PAGE LAYOUT
+  // --------------------------------------------------
+
+  void _applyPageLayout() {
+    final session = _session;
+
+    if (session is PageLayoutAwareReaderSession) {
+      session.pageLayout =
+          widget.settingsController.settings.pageLayout;
+    }
+  }
+
+  // --------------------------------------------------
   // SETTINGS
   // --------------------------------------------------
 
@@ -120,6 +133,7 @@ class _ReaderPageState extends State<ReaderPage>
     });
 
     _applyNavigationDirection();
+    _applyPageLayout();
     _scheduleToolbarHide();
     _applyScreenAwakeSetting();
   }
@@ -258,6 +272,12 @@ class _ReaderPageState extends State<ReaderPage>
       if (openedSession is DirectionAwareReaderSession) {
         openedSession.navigationDirection =
             widget.settingsController.settings.navigationDirection;
+      }
+
+      // Apply the selected page layout to compatible engines.
+      if (openedSession is PageLayoutAwareReaderSession) {
+        openedSession.pageLayout =
+            widget.settingsController.settings.pageLayout;
       }
 
       openedSession.onProgressChanged =
@@ -433,259 +453,3 @@ class _ReaderPageState extends State<ReaderPage>
       ),
     );
   }
-
-  // --------------------------------------------------
-  // BOTTOM CONTROLS
-  // --------------------------------------------------
-
-  Widget _buildPageControls(
-    ThemeData theme,
-    ReaderSettings settings,
-  ) {
-    final canNavigate = _session != null &&
-        !_session!.isDisposed &&
-        _totalPages > 0;
-
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 10,
-        ),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          border: Border(
-            top: BorderSide(
-              color: theme.dividerColor.withValues(
-                alpha: 0.3,
-              ),
-            ),
-          ),
-        ),
-        child: Row(
-          children: [
-            IconButton.filledTonal(
-              onPressed:
-                  canNavigate && _currentPage > 1
-                      ? _goToPreviousPage
-                      : null,
-              icon: const Icon(
-                Icons.chevron_left_rounded,
-              ),
-              tooltip: 'Previous page',
-            ),
-            const Spacer(),
-            if (settings.showPageCounter)
-              Text(
-                _totalPages > 0
-                    ? '$_currentPage / $_totalPages'
-                    : 'Loading pages...',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            const Spacer(),
-            IconButton.filledTonal(
-              onPressed:
-                  canNavigate &&
-                          _currentPage < _totalPages
-                      ? _goToNextPage
-                      : null,
-              icon: const Icon(
-                Icons.chevron_right_rounded,
-              ),
-              tooltip: 'Next page',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // --------------------------------------------------
-  // TOP TOOLBAR
-  // --------------------------------------------------
-
-  Widget _buildTopToolbar(
-    ThemeData theme,
-    ReaderSettings settings,
-  ) {
-    final canNavigate = _session != null &&
-        !_session!.isDisposed &&
-        _totalPages > 0;
-
-    return AppBar(
-      title: Text(
-        widget.file.displayName,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      actions: [
-        if (settings.showPageCounter)
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8,
-              ),
-              child: Text(
-                _totalPages > 0
-                    ? '$_currentPage / $_totalPages'
-                    : '...',
-                style: theme.textTheme.labelLarge,
-              ),
-            ),
-          ),
-        IconButton(
-          onPressed:
-              canNavigate && _currentPage > 1
-                  ? _goToPreviousPage
-                  : null,
-          icon: const Icon(
-            Icons.chevron_left_rounded,
-          ),
-          tooltip: 'Previous page',
-        ),
-        IconButton(
-          onPressed:
-              canNavigate &&
-                      _currentPage < _totalPages
-                  ? _goToNextPage
-                  : null,
-          icon: const Icon(
-            Icons.chevron_right_rounded,
-          ),
-          tooltip: 'Next page',
-        ),
-      ],
-    );
-  }
-
-  // --------------------------------------------------
-  // PROGRESS BAR
-  // --------------------------------------------------
-
-  Widget _buildProgressBar() {
-    final progress = _totalPages > 0
-        ? (_currentPage / _totalPages).clamp(
-            0.0,
-            1.0,
-          )
-        : null;
-
-    return LinearProgressIndicator(
-      value: progress,
-      minHeight: 3,
-      backgroundColor: Colors.transparent,
-    );
-  }
-
-  // --------------------------------------------------
-  // DISPOSE
-  // --------------------------------------------------
-
-  @override
-  void dispose() {
-    _toolbarTimer?.cancel();
-
-    widget.settingsController.removeListener(
-      _handleSettingsChanged,
-    );
-
-    WidgetsBinding.instance.removeObserver(this);
-
-    _queueWakelockChange(false);
-
-    final session = _session;
-
-    if (session != null) {
-      unawaited(session.dispose());
-    }
-
-    super.dispose();
-  }
-
-  // --------------------------------------------------
-  // BUILD
-  // --------------------------------------------------
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.settingsController,
-      builder: (context, child) {
-        final settings =
-            widget.settingsController.settings;
-
-        final theme = Theme.of(context);
-
-        final toolbarVisible =
-            _shouldShowToolbar(settings);
-
-        final toolbarAtTop =
-            settings.toolbarPosition ==
-                ReaderToolbarPosition.top;
-
-        final toolbarAtBottom =
-            settings.toolbarPosition ==
-                ReaderToolbarPosition.bottom;
-
-        return Scaffold(
-          backgroundColor: _backgroundColor(
-            settings.background,
-          ),
-          appBar: toolbarVisible && toolbarAtTop
-              ? _buildTopToolbar(
-                  theme,
-                  settings,
-                )
-              : null,
-          body: Column(
-            children: [
-              if (toolbarVisible &&
-                  toolbarAtTop &&
-                  settings.showProgressBar)
-                _buildProgressBar(),
-
-              Expanded(
-                child: Listener(
-                  onPointerDown:
-                      _handleReaderInteraction,
-                  child: _isLoading
-                      ? _buildLoadingView()
-                      : _errorMessage != null
-                          ? _buildErrorView(theme)
-                          : _session == null
-                              ? _buildErrorView(theme)
-                              : ColoredBox(
-                                  color: _backgroundColor(
-                                    settings.background,
-                                  ),
-                                  child: _session!.buildView(
-                                    context,
-                                  ),
-                                ),
-                ),
-              ),
-
-              if (toolbarVisible &&
-                  toolbarAtBottom &&
-                  settings.showProgressBar)
-                _buildProgressBar(),
-            ],
-          ),
-          bottomNavigationBar:
-              toolbarVisible &&
-                      toolbarAtBottom &&
-                      !_isLoading &&
-                      _errorMessage == null
-                  ? _buildPageControls(
-                      theme,
-                      settings,
-                    )
-                  : null,
-        );
-      },
-    );
-  }
-}
