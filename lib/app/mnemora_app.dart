@@ -3,13 +3,21 @@ import 'package:flutter/material.dart';
 import '../core/storage/storage_factory.dart';
 import '../core/storage/storage_service.dart';
 import '../core/theme/app_theme_factory.dart';
+
 import '../features/file_management/file_management_factory.dart';
 import '../features/file_management/presentation/controllers/file_management_controller.dart';
+
 import '../features/history/history_factory.dart';
 import '../features/history/presentation/controllers/reading_history_controller.dart';
+
 import '../features/home/presentation/home_page.dart';
+
+import '../features/reader/data/local_reader_settings_service.dart';
 import '../features/reader/domain/services/reader_engine_registry.dart';
+import '../features/reader/presentation/controllers/reader_settings_controller.dart';
+import '../features/reader/presentation/pages/reader_settings_page.dart';
 import '../features/reader/reader_factory.dart';
+
 import '../features/settings/data/local_settings_service.dart';
 import '../features/settings/domain/models/theme_settings.dart';
 import '../features/settings/presentation/controllers/settings_controller.dart';
@@ -20,18 +28,21 @@ class _AppDependencies {
   final FileManagementController fileManagementController;
   final ReadingHistoryController historyController;
   final ReaderEngineRegistry readerEngineRegistry;
+  final ReaderSettingsController readerSettingsController;
 
   const _AppDependencies({
     required this.settingsController,
     required this.fileManagementController,
     required this.historyController,
     required this.readerEngineRegistry,
+    required this.readerSettingsController,
   });
 
   void dispose() {
     settingsController.dispose();
     fileManagementController.dispose();
     historyController.dispose();
+    readerSettingsController.dispose();
   }
 }
 
@@ -59,6 +70,14 @@ class _MnemoraAppState extends State<MnemoraApp> {
 
     await settingsController.initialize();
 
+    final readerSettingsService =
+        LocalReaderSettingsService(storage);
+
+    final readerSettingsController =
+        ReaderSettingsController(readerSettingsService);
+
+    await readerSettingsController.initialize();
+
     final fileManagementController =
         FileManagementFactory.create(storage);
 
@@ -72,6 +91,7 @@ class _MnemoraAppState extends State<MnemoraApp> {
       fileManagementController: fileManagementController,
       historyController: historyController,
       readerEngineRegistry: readerEngineRegistry,
+      readerSettingsController: readerSettingsController,
     );
   }
 
@@ -157,6 +177,10 @@ class _MnemoraAppState extends State<MnemoraApp> {
               routes: {
                 '/settings': (context) => SettingsPage(
                       controller: settingsController,
+                    ),
+                '/reader-settings': (context) => ReaderSettingsPage(
+                      controller:
+                          dependencies.readerSettingsController,
                     ),
               },
             );
