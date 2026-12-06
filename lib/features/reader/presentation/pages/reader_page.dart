@@ -1,0 +1,291 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../file_management/domain/models/stored_file.dart';
+import '../../../history/presentation/controllers/reading_history_controller.dart';
+import '../../domain/models/reader_file.dart';
+import '../../domain/services/reader_engine_registry.dart';
+import '../../domain/services/reader_session.dart';
+
+class ReaderPage extends StatefulWidget {
+  final StoredFile file;
+  final ReaderEngineRegistry engineRegistry;
+  final ReadingHistoryController historyController;
+
+  const ReaderPage({
+    super.key,
+    required this.file,
+    required this.engineRegistry,
+    required this.historyController,
+  });
+
+  @override
+  State<ReaderPage> createState() => _ReaderPageState();
+}
+
+class _ReaderPageState extends State<ReaderPage> {
+  ReaderSession? _session;
+
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  int _currentPage = 1;
+  int _totalPages = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _openFile();
+  }
+
+  Future<void> _openFile() async {
+    try {
+      try {
+        await widget.historyController.initialize();
+      } catch (_) {
+        // Reading should remain available if history loading fails.
+      }
+
+      if (!mounted) return;
+
+      int initialPage = 1;
+
+      for (final entry in widget.historyController.entries) {
+        if (entry.path == widget.file.path) {
+          if (entry.currentPage > 0) {
+            initialPage = entry.currentPage;
+          }
+          break;
+        }
+      }
+
+      final readerFile = ReaderFile(
+        name: widget.file.name,
+        path: widget.file.path,
+        extension: widget.file.extension,
+        size: widget.file.size,
+        initialPageNumber: initialPage,
+      );
+
+      final engine = widget.engineRegistry.requireForExtension(
+        readerFile.extension,
+      );
+
+      final session = await engine.open(readerFile);
+
+      if (!mounted) {
+        await session.dispose();
+        return;
+      }
+
+      await widget.historyController.recordOpened(
+        path: widget.file.path,
+        name: widget.file.name,
+        extension: widget.file.extension,
+        fileSize: widget.file.size,
+      );
+
+      session.onProgressChanged = _handleProgressChanged;
+
+      setState(() {
+        _session = session;
+        _currentPage = initialPage;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _handleProgressChanged(
+    int currentPage,
+    int totalPages,
+  ) {
+    if (!mounted) return;
+
+    setState(() {
+      _currentPage = currentPage;
+      _totalPages = totalPages;
+    });
+
+    unawaited(
+      widget.historyController
+          .updateProgress(
+            path: widget.file.path,
+            currentPage: currentPage,
+            totalPages: totalPages,
+          )
+          .catchError((Object error) {
+        // A history write failure must not interrupt reading.
+      }),
+    );
+  }
+
+  Future<void> _goToNextPage() async {
+    final session = _session;
+
+    if (session == null || session.isDisposed) return;
+
+    try {
+      await session.nextPage();
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _goToPreviousPage() async {
+    final session = _session;
+
+    if (session == null || session.isDisposed) return;
+
+    try {
+      await session.previousPage();
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  void _showError(Object error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error.toString()),
+      ),
+    );
+  }
+
+  Widget _buildLoadingView() {
+    return const Center(
+      child: CircularProgressIndicator(),
+    );
+  }
+
+  Widget _buildErrorView(ThemeData theme) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 52,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Unable to open this file.',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              _errorMessage ?? 'An unknown error occurred.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 18),
+            FilledButton.tonal(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Go back'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageControls(ThemeData theme) {
+    final canNavigate = _session != null &&
+        !_session!.isDisposed &&
+        _totalPages > 0;
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 12,
+        ),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border(
+            top: BorderSide(
+              color: theme.dividerColor.withValues(alpha: 0.3),
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            IconButton.filledTonal(
+              onPressed: canNavigate && _currentPage > 1
+                  ? _goToPreviousPage
+                  : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+              tooltip: 'Previous page',
+            ),
+            const Spacer(),
+            Text(
+              _totalPages > 0
+                  ? '$_currentPage / $_totalPages'
+                  : 'Loading pages...',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Spacer(),
+            IconButton.filledTonal(
+              onPressed: canNavigate && _currentPage < _totalPages
+                  ? _goToNextPage
+                  : null,
+              icon: const Icon(Icons.chevron_right_rounded),
+              tooltip: 'Next page',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    final session = _session;
+
+    if (session != null) {
+      unawaited(session.dispose());
+    }
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.file.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      body: _isLoading
+          ? _buildLoadingView()
+          : _errorMessage != null
+              ? _buildErrorView(theme)
+              : _session == null
+                  ? _buildErrorView(theme)
+                  : _session!.buildView(context),
+      bottomNavigationBar: _isLoading || _errorMessage != null
+          ? null
+          : _buildPageControls(theme),
+    );
+  }
+}
