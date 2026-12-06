@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,8 +10,8 @@ import '../../domain/models/reader_file.dart';
 import '../../domain/models/reader_settings.dart';
 import '../../domain/services/reader_engine_registry.dart';
 import '../../domain/services/reader_session.dart';
-import '../controllers/reader_settings_controller.dart';
 import '../../domain/services/direction_aware_reader_session.dart';
+import '../controllers/reader_settings_controller.dart';
 
 class ReaderPage extends StatefulWidget {
   final StoredFile file;
@@ -95,6 +96,19 @@ class _ReaderPageState extends State<ReaderPage>
   }
 
   // --------------------------------------------------
+  // READING DIRECTION
+  // --------------------------------------------------
+
+  void _applyNavigationDirection() {
+    final session = _session;
+
+    if (session is DirectionAwareReaderSession) {
+      session.navigationDirection =
+          widget.settingsController.settings.navigationDirection;
+    }
+  }
+
+  // --------------------------------------------------
   // SETTINGS
   // --------------------------------------------------
 
@@ -105,6 +119,7 @@ class _ReaderPageState extends State<ReaderPage>
       _toolbarVisible = true;
     });
 
+    _applyNavigationDirection();
     _scheduleToolbarHide();
     _applyScreenAwakeSetting();
   }
@@ -237,6 +252,12 @@ class _ReaderPageState extends State<ReaderPage>
       if (!mounted) {
         await openedSession.dispose();
         return;
+      }
+
+      // Apply the saved reading direction to compatible engines.
+      if (openedSession is DirectionAwareReaderSession) {
+        openedSession.navigationDirection =
+            widget.settingsController.settings.navigationDirection;
       }
 
       openedSession.onProgressChanged =
