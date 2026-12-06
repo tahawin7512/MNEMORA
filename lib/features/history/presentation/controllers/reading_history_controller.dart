@@ -12,6 +12,8 @@ class ReadingHistoryController extends ChangeNotifier {
   bool _isInitialized = false;
   String? _errorMessage;
 
+  Future<void>? _loadFuture;
+
   ReadingHistoryController(this._historyService);
 
   List<ReadingHistoryEntry> get entries =>
@@ -28,16 +30,29 @@ class ReadingHistoryController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   Future<void> initialize() async {
-    if (_isInitialized || _isLoading) {
-      return;
-    }
+    if (_isInitialized) return;
 
     await loadHistory();
   }
 
-  Future<void> loadHistory() async {
-    if (_isLoading) return;
+  Future<void> loadHistory() {
+    if (_isInitialized) {
+      return Future<void>.value();
+    }
 
+    final existingFuture = _loadFuture;
+
+    if (existingFuture != null) {
+      return existingFuture;
+    }
+
+    final future = _performLoadHistory();
+    _loadFuture = future;
+
+    return future;
+  }
+
+  Future<void> _performLoadHistory() async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -50,6 +65,7 @@ class ReadingHistoryController extends ChangeNotifier {
       rethrow;
     } finally {
       _isLoading = false;
+      _loadFuture = null;
       notifyListeners();
     }
   }
@@ -61,7 +77,11 @@ class ReadingHistoryController extends ChangeNotifier {
     required int fileSize,
   }) async {
     if (!_isInitialized) {
-      await loadHistory();
+      try {
+        await initialize();
+      } catch (_) {
+        // A history loading failure must not block opening a file.
+      }
     }
 
     ReadingHistoryEntry? previousEntry;
