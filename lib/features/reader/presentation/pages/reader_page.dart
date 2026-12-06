@@ -5,19 +5,23 @@ import 'package:flutter/material.dart';
 import '../../../file_management/domain/models/stored_file.dart';
 import '../../../history/presentation/controllers/reading_history_controller.dart';
 import '../../domain/models/reader_file.dart';
+import '../../domain/models/reader_settings.dart';
 import '../../domain/services/reader_engine_registry.dart';
 import '../../domain/services/reader_session.dart';
+import '../controllers/reader_settings_controller.dart';
 
 class ReaderPage extends StatefulWidget {
   final StoredFile file;
   final ReaderEngineRegistry engineRegistry;
   final ReadingHistoryController historyController;
+  final ReaderSettingsController settingsController;
 
   const ReaderPage({
     super.key,
     required this.file,
     required this.engineRegistry,
     required this.historyController,
+    required this.settingsController,
   });
 
   @override
@@ -182,6 +186,19 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
+  Color _backgroundColor(ReaderBackground background) {
+    switch (background) {
+      case ReaderBackground.black:
+        return Colors.black;
+      case ReaderBackground.darkGray:
+        return const Color(0xFF292929);
+      case ReaderBackground.white:
+        return Colors.white;
+      case ReaderBackground.sepia:
+        return const Color(0xFFF0E2C4);
+    }
+  }
+
   Widget _buildLoadingView() {
     return const Center(
       child: CircularProgressIndicator(),
@@ -222,7 +239,10 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Widget _buildPageControls(ThemeData theme) {
+  Widget _buildPageControls(
+    ThemeData theme,
+    ReaderSettings settings,
+  ) {
     final canNavigate = _session != null &&
         !_session!.isDisposed &&
         _totalPages > 0;
@@ -232,7 +252,7 @@ class _ReaderPageState extends State<ReaderPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: 18,
-          vertical: 12,
+          vertical: 10,
         ),
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
@@ -252,14 +272,15 @@ class _ReaderPageState extends State<ReaderPage> {
               tooltip: 'Previous page',
             ),
             const Spacer(),
-            Text(
-              _totalPages > 0
-                  ? '$_currentPage / $_totalPages'
-                  : 'Loading pages...',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+            if (settings.showPageCounter)
+              Text(
+                _totalPages > 0
+                    ? '$_currentPage / $_totalPages'
+                    : 'Loading pages...',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
             const Spacer(),
             IconButton.filledTonal(
               onPressed: canNavigate && _currentPage < _totalPages
@@ -271,6 +292,67 @@ class _ReaderPageState extends State<ReaderPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildTopToolbar(
+    ThemeData theme,
+    ReaderSettings settings,
+  ) {
+    final canNavigate = _session != null &&
+        !_session!.isDisposed &&
+        _totalPages > 0;
+
+    return AppBar(
+      title: Text(
+        widget.file.displayName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      actions: [
+        if (settings.showPageCounter)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                _totalPages > 0
+                    ? '$_currentPage / $_totalPages'
+                    : '...',
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+          ),
+        IconButton(
+          onPressed: canNavigate && _currentPage > 1
+              ? _goToPreviousPage
+              : null,
+          icon: const Icon(Icons.chevron_left_rounded),
+          tooltip: 'Previous page',
+        ),
+        IconButton(
+          onPressed: canNavigate && _currentPage < _totalPages
+              ? _goToNextPage
+              : null,
+          icon: const Icon(Icons.chevron_right_rounded),
+          tooltip: 'Next page',
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProgressBar(ReaderSettings settings) {
+    if (!settings.showProgressBar) {
+      return const SizedBox.shrink();
+    }
+
+    final progress = _totalPages > 0
+        ? (_currentPage / _totalPages).clamp(0.0, 1.0)
+        : null;
+
+    return LinearProgressIndicator(
+      value: progress,
+      minHeight: 3,
+      backgroundColor: Colors.transparent,
     );
   }
 
@@ -287,26 +369,52 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    return AnimatedBuilder(
+      animation: widget.settingsController,
+      builder: (context, child) {
+        final settings = widget.settingsController.settings;
+        final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.file.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      body: _isLoading
-          ? _buildLoadingView()
-          : _errorMessage != null
-              ? _buildErrorView(theme)
-              : _session == null
-                  ? _buildErrorView(theme)
-                  : _session!.buildView(context),
-      bottomNavigationBar: _isLoading || _errorMessage != null
-          ? null
-          : _buildPageControls(theme),
+        final toolbarAtTop =
+            settings.toolbarPosition == ReaderToolbarPosition.top;
+
+        final toolbarAtBottom =
+            settings.toolbarPosition == ReaderToolbarPosition.bottom;
+
+        final toolbarHidden =
+            settings.toolbarPosition == ReaderToolbarPosition.hidden;
+
+        return Scaffold(
+          backgroundColor: _backgroundColor(settings.background),
+          appBar: toolbarAtTop && !toolbarHidden
+              ? _buildTopToolbar(theme, settings)
+              : null,
+          body: Column(
+            children: [
+              if (toolbarAtTop) _buildProgressBar(settings),
+              Expanded(
+                child: _isLoading
+                    ? _buildLoadingView()
+                    : _errorMessage != null
+                        ? _buildErrorView(theme)
+                        : _session == null
+                            ? _buildErrorView(theme)
+                            : ColoredBox(
+                                color: _backgroundColor(
+                                  settings.background,
+                                ),
+                                child: _session!.buildView(context),
+                              ),
+              ),
+              if (toolbarAtBottom) _buildProgressBar(settings),
+            ],
+          ),
+          bottomNavigationBar:
+              toolbarAtBottom && !_isLoading && _errorMessage == null
+                  ? _buildPageControls(theme, settings)
+                  : null,
+        );
+      },
     );
   }
 }
