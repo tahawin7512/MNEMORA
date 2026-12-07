@@ -29,6 +29,12 @@ class ReadingHistoryController extends ChangeNotifier {
 
   String? get errorMessage => _errorMessage;
 
+  void _sortByLastOpened() {
+    _entries.sort(
+      (a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt),
+    );
+  }
+
   Future<void> initialize() async {
     if (_isInitialized) return;
 
@@ -59,6 +65,9 @@ class ReadingHistoryController extends ChangeNotifier {
 
     try {
       _entries = await _historyService.getHistory();
+
+      _sortByLastOpened();
+
       _isInitialized = true;
     } catch (error) {
       _errorMessage = error.toString();
@@ -80,7 +89,7 @@ class ReadingHistoryController extends ChangeNotifier {
       try {
         await initialize();
       } catch (_) {
-        // A history loading failure must not block opening a file.
+        // History loading failure must not block reading.
       }
     }
 
@@ -111,6 +120,10 @@ class ReadingHistoryController extends ChangeNotifier {
       );
 
       _entries.insert(0, newEntry);
+
+      _sortByLastOpened();
+
+      _errorMessage = null;
 
       notifyListeners();
     } catch (error) {
@@ -145,12 +158,12 @@ class ReadingHistoryController extends ChangeNotifier {
       _entries[index] = _entries[index].copyWith(
         currentPage: currentPage,
         totalPages: totalPages,
-        lastOpenedAt: DateTime.now(),
       );
 
-      _entries.sort(
-        (a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt),
-      );
+      // Keep the existing lastOpenedAt value.
+      // Reading progress is not a new opening event.
+
+      _errorMessage = null;
 
       notifyListeners();
     } catch (error) {
@@ -167,6 +180,8 @@ class ReadingHistoryController extends ChangeNotifier {
       _entries = _entries
           .where((entry) => entry.path != path)
           .toList();
+
+      _errorMessage = null;
 
       notifyListeners();
     } catch (error) {
