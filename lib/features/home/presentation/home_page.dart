@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 import '../../file_management/domain/models/stored_file.dart';
 import '../../file_management/presentation/controllers/file_management_controller.dart';
@@ -30,10 +33,19 @@ class _HomePageState extends State<HomePage> {
   FileManagementController get _controller =>
       widget.fileManagementController;
 
+  StreamSubscription<List<SharedMediaFile>>?
+      _sharedIntentSubscription;
+
+  Future<void> _incomingMediaQueue = Future<void>.value();
+
+  final Set<String> _processedSharedPaths = {};
+
   @override
   void initState() {
     super.initState();
+
     _initializeLibrary();
+    _listenForExternalFiles();
   }
 
   Future<void> _initializeLibrary() async {
@@ -44,9 +56,131 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  // --------------------------------------------------
+  // EXTERNAL FILE RECEIVING
+  // --------------------------------------------------
+
+  void _listenForExternalFiles() {
+    _sharedIntentSubscription =
+        ReceiveSharingIntent.instance.getMediaStream().listen(
+      (files) {
+        _queueIncomingMedia(files);
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Unable to receive the shared file: $error',
+            ),
+          ),
+        );
+      },
+    );
+
+    unawaited(_loadInitialSharedFiles());
+  }
+
+  Future<void> _loadInitialSharedFiles() async {
+    try {
+      final files =
+          await ReceiveSharingIntent.instance.getInitialMedia();
+
+      if (files.isNotEmpty) {
+        _queueIncomingMedia(files);
+      }
+
+      await ReceiveSharingIntent.instance.reset();
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to read the incoming file: $error',
+          ),
+        ),
+      );
+    }
+  }
+
+  void _queueIncomingMedia(
+    List<SharedMediaFile> files,
+  ) {
+    _incomingMediaQueue = _incomingMediaQueue.then(
+      (_) async {
+        await _handleIncomingMedia(files);
+      },
+    ).catchError((Object error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to process shared files: $error',
+          ),
+        ),
+      );
+    });
+  }
+
+  Future<void> _handleIncomingMedia(
+    List<SharedMediaFile> sharedFiles,
+  ) async {
+    if (!mounted || sharedFiles.isEmpty) return;
+
+    StoredFile? firstImportedFile;
+    String? firstError;
+
+    for (final sharedFile in sharedFiles) {
+      final path = sharedFile.path.trim();
+
+      if (path.isEmpty) continue;
+
+      if (_processedSharedPaths.contains(path)) {
+        continue;
+      }
+
+      _processedSharedPaths.add(path);
+
+      try {
+        final importedFile =
+            await _controller.importExternalFile(path);
+
+        firstImportedFile ??= importedFile;
+      } catch (error) {
+        _processedSharedPaths.remove(path);
+        firstError ??= error.toString();
+      }
+    }
+
+    if (!mounted) return;
+
+    if (firstImportedFile != null) {
+      _openReader(firstImportedFile);
+    }
+
+    if (firstError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Some shared files could not be imported: $firstError',
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
+  }
+
+  // --------------------------------------------------
+  // FILE PICKER
+  // --------------------------------------------------
+
   Future<void> _importFile() async {
     try {
-      final importedFile = await _controller.importSelectedFile();
+      final importedFile =
+          await _controller.importSelectedFile();
 
       if (!mounted || importedFile == null) return;
 
@@ -67,6 +201,10 @@ class _HomePageState extends State<HomePage> {
       );
     }
   }
+
+  // --------------------------------------------------
+  // NAVIGATION
+  // --------------------------------------------------
 
   void _openHistory() {
     Navigator.of(context).push(
@@ -91,6 +229,10 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // --------------------------------------------------
+  // FILE DISPLAY
+  // --------------------------------------------------
+
   String _formatFileSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
 
@@ -109,14 +251,17 @@ class _HomePageState extends State<HomePage> {
     switch (extension.toLowerCase()) {
       case 'pdf':
         return Icons.picture_as_pdf_rounded;
+
       case 'cbz':
       case 'zip':
         return Icons.folder_zip_rounded;
+
       case 'html':
       case 'htm':
       case 'mhtml':
       case 'mht':
         return Icons.language_rounded;
+
       case 'jpg':
       case 'jpeg':
       case 'png':
@@ -124,10 +269,15 @@ class _HomePageState extends State<HomePage> {
       case 'bmp':
       case 'webp':
         return Icons.image_rounded;
+
       default:
         return Icons.insert_drive_file_rounded;
     }
   }
+
+  // --------------------------------------------------
+  // HEADER
+  // --------------------------------------------------
 
   Widget _buildHeader(
     BuildContext context,
@@ -174,6 +324,10 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // --------------------------------------------------
+  // EMPTY LIBRARY
+  // --------------------------------------------------
+
   Widget _buildEmptyLibrary(
     ThemeData theme,
     ColorScheme colorScheme,
@@ -209,6 +363,10 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+
+  // --------------------------------------------------
+  // FILE TILE
+  // --------------------------------------------------
 
   Widget _buildFileTile(
     StoredFile file,
@@ -260,6 +418,10 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // --------------------------------------------------
+  // LIBRARY CONTENT
+  // --------------------------------------------------
+
   Widget _buildLibraryContent(
     ThemeData theme,
     ColorScheme colorScheme,
@@ -267,7 +429,8 @@ class _HomePageState extends State<HomePage> {
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        if (_controller.isLoading && !_controller.isInitialized) {
+        if (_controller.isLoading &&
+            !_controller.isInitialized) {
           return const Center(
             child: CircularProgressIndicator(),
           );
@@ -323,6 +486,10 @@ class _HomePageState extends State<HomePage> {
       },
     );
   }
+
+  // --------------------------------------------------
+  // BUILD
+  // --------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -430,5 +597,15 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+  }
+
+  // --------------------------------------------------
+  // DISPOSE
+  // --------------------------------------------------
+
+  @override
+  void dispose() {
+    _sharedIntentSubscription?.cancel();
+    super.dispose();
   }
 }
