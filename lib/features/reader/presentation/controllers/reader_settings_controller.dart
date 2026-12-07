@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/reader_settings.dart';
@@ -9,6 +10,7 @@ class ReaderSettingsController extends ChangeNotifier {
   ReaderSettings _settings = const ReaderSettings();
 
   Future<void> _saveQueue = Future<void>.value();
+  Future<void>? _initializationFuture;
 
   bool _isInitialized = false;
   bool _isLoading = false;
@@ -25,16 +27,28 @@ class ReaderSettingsController extends ChangeNotifier {
 
   String? get errorMessage => _errorMessage;
 
-  Future<void> initialize() async {
-    if (_isInitialized || _isLoading) {
-      return;
+  // --------------------------------------------------
+  // INITIALIZATION
+  // --------------------------------------------------
+
+  Future<void> initialize() {
+    if (_isInitialized) {
+      return Future<void>.value();
     }
 
+    return _initializationFuture ??=
+        _performInitialization();
+  }
+
+  Future<void> _performInitialization() async {
     _isLoading = true;
+    _errorMessage = null;
+
     notifyListeners();
 
     try {
       _settings = await _service.load();
+
       _isInitialized = true;
       _errorMessage = null;
     } catch (error) {
@@ -42,11 +56,19 @@ class ReaderSettingsController extends ChangeNotifier {
       rethrow;
     } finally {
       _isLoading = false;
+      _initializationFuture = null;
+
       notifyListeners();
     }
   }
 
-  Future<void> update(ReaderSettings settings) async {
+  // --------------------------------------------------
+  // UPDATE
+  // --------------------------------------------------
+
+  Future<void> update(
+    ReaderSettings settings,
+  ) async {
     if (!_isInitialized) {
       throw StateError(
         'Reader settings have not been initialized.',
@@ -78,6 +100,10 @@ class ReaderSettingsController extends ChangeNotifier {
     await _saveQueue;
   }
 
+  // --------------------------------------------------
+  // RESET
+  // --------------------------------------------------
+
   Future<void> reset() async {
     if (!_isInitialized) {
       throw StateError(
@@ -85,6 +111,8 @@ class ReaderSettingsController extends ChangeNotifier {
       );
     }
 
-    await update(const ReaderSettings());
+    await update(
+      const ReaderSettings(),
+    );
   }
 }
