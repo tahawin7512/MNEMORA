@@ -1,5 +1,10 @@
-import 'package:flutter/foundation.dart';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import '../../../../core/utils/file_extensions.dart';
+import '../../domain/models/selected_file.dart';
 import '../../domain/models/stored_file.dart';
 import '../../domain/services/library_service.dart';
 import '../../domain/use_cases/import_selected_file_use_case.dart';
@@ -81,6 +86,75 @@ class FileManagementController extends ChangeNotifier {
       if (importedFile != null) {
         _files = await _libraryService.getItems();
       }
+
+      return importedFile;
+    } catch (error) {
+      _errorMessage = error.toString();
+      rethrow;
+    } finally {
+      _isImporting = false;
+      notifyListeners();
+    }
+  }
+
+  Future<StoredFile> importExternalFile(
+    String filePath,
+  ) async {
+    if (_isImporting) {
+      throw StateError(
+        'Another file import is already in progress.',
+      );
+    }
+
+    _isImporting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final normalizedPath = filePath.trim();
+
+      if (normalizedPath.isEmpty) {
+        throw ArgumentError(
+          'The shared file path is empty.',
+        );
+      }
+
+      final sourceFile = File(normalizedPath);
+
+      if (!await sourceFile.exists()) {
+        throw FileSystemException(
+          'The shared file could not be found.',
+          normalizedPath,
+        );
+      }
+
+      final fileName = p.basename(normalizedPath);
+
+      final extension = p.extension(fileName)
+          .replaceFirst('.', '')
+          .toLowerCase();
+
+      if (!FileExtensions.isSupported(extension)) {
+        throw UnsupportedError(
+          'MNEMORA does not support .$extension files.',
+        );
+      }
+
+      final fileSize = await sourceFile.length();
+
+      final selectedFile = SelectedFile(
+        name: fileName,
+        path: normalizedPath,
+        extension: extension,
+        size: fileSize,
+      );
+
+      final importedFile =
+          await _importSelectedFileUseCase.executeSelectedFile(
+        selectedFile,
+      );
+
+      _files = await _libraryService.getItems();
 
       return importedFile;
     } catch (error) {
