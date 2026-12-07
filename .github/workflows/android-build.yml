@@ -1,3 +1,4 @@
+
 name: MNEMORA Android Build
 
 on:
@@ -42,6 +43,28 @@ jobs:
 
       - name: Generate Android Platform
         run: flutter create --platforms=android .
+
+      - name: Set Android Compile SDK
+        run: |
+          cat >> android/build.gradle.kts <<'EOF'
+
+          subprojects {
+              afterEvaluate {
+                  val androidExt = project.extensions.findByName("android")
+                      as? com.android.build.gradle.BaseExtension
+
+                  if (androidExt != null) {
+                      val current = androidExt.compileSdkVersion
+                          ?.removePrefix("android-")
+                          ?.toIntOrNull()
+
+                      if (current == null || current < 36) {
+                          androidExt.compileSdkVersion(36)
+                      }
+                  }
+              }
+          }
+          EOF
 
       - name: Get Dependencies
         run: flutter pub get
