@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -262,7 +261,8 @@ class ArchiveReaderSession
 
     return (logicalWidth * pixelRatio)
         .ceil()
-        .clamp(1, 10000);
+        .clamp(1, 10000)
+        .toInt();
   }
 
   // --------------------------------------------------
@@ -614,4 +614,4 @@ class ArchiveReaderSession
       // Temporary cache cleanup must not interrupt navigation.
     }
   }
-        
+        }
