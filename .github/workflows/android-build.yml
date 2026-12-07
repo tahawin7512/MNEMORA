@@ -41,39 +41,68 @@ jobs:
       - name: Generate Android Platform
         run: flutter create --platforms=android .
 
-      - name: Set Android Compile SDK
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          root = Path("android")
-
-          for path in root.rglob("build.gradle*"):
-              if ".gradle" in path.parts:
-                  continue
-
-              content = path.read_text()
-
-              content = re.sub(
-                  r'compileSdk\s*=\s*\d+',
-                  'compileSdk = 36',
-                  content
-              )
-
-              content = re.sub(
-                  r'compileSdkVersion\s*\(?\s*\d+\s*\)?',
-                  'compileSdkVersion 36',
-                  content
-              )
-
-              path.write_text(content)
-              print(f"Checked: {path}")
-
-          PY
-
       - name: Get Dependencies
         run: flutter pub get
+
+      - name: Set Compile SDK 36
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          roots = [
+              Path("android"),
+              Path(os.environ.get(
+                  "PUB_CACHE",
+                  Path.home() / ".pub-cache"
+              ))
+          ]
+
+          pattern = re.compile(
+              r"(?m)^([ \t]*compileSdk(?:Version)?[ \t]*(?:=[ \t]*)?).*$"
+          )
+
+          changed = 0
+
+          for root in roots:
+              if not root.exists():
+                  continue
+
+              for path in root.rglob("*"):
+                  if path.name not in (
+                      "build.gradle",
+                      "build.gradle.kts"
+                  ):
+                      continue
+
+                  if ".gradle" in path.parts:
+                      continue
+
+                  content = path.read_text(
+                      encoding="utf-8"
+                  )
+
+                  updated, count = pattern.subn(
+                      lambda match: match.group(1) + "36",
+                      content
+                  )
+
+                  if count:
+                      path.write_text(
+                          updated,
+                          encoding="utf-8"
+                      )
+                      changed += count
+                      print(f"Updated: {path} ({count})")
+
+          print(f"Total compileSdk settings updated: {changed}")
+
+          if changed == 0:
+              raise SystemExit(
+                  "ERROR: No compileSdk settings were found."
+              )
+          PY
 
       - name: Build Debug APK
         run: flutter build apk --debug
