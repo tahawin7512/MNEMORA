@@ -52,7 +52,6 @@ class ImageReaderSession implements ReaderSession {
       if (_isDisposed || _progressReported) return;
 
       _progressReported = true;
-
       _onProgressChanged?.call(1, 1);
     });
   }
@@ -68,83 +67,71 @@ class ImageReaderSession implements ReaderSession {
     _hasBuiltView = true;
     _scheduleProgressNotification();
 
-    return ColoredBox(
-      color: Colors.black,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return InteractiveViewer(
-            minScale: 1,
-            maxScale: 5,
-            constrained: true,
-            child: SizedBox(
-              width: constraints.maxWidth,
-              height: constraints.maxHeight,
-              child: Image.file(
-                File(filePath),
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.broken_image_outlined,
-                            color: Colors.white70,
-                            size: 56,
-                          ),
-                          SizedBox(height: 14),
-                          Text(
-                            'Unable to display this image.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
+    // The parent ReaderPage supplies the selected background color.
+    // This view stays transparent so the reader theme remains visible.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return InteractiveViewer(
+          minScale: 1,
+          maxScale: 5,
+          constrained: true,
+          child: SizedBox(
+            width: constraints.maxWidth,
+            height: constraints.maxHeight,
+            child: Image.file(
+              File(filePath),
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (context, error, stackTrace) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white70,
+                          size: 56,
+                        ),
+                        SizedBox(height: 14),
+                        Text(
+                          'Unable to display this image.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ],
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
   @override
   Future<void> goToPage(int page) async {
-    if (_isDisposed) {
-      throw StateError(
-        'Image reader session has been disposed.',
-      );
-    }
+    _ensureNotDisposed();
 
     if (page != 1) {
-      throw RangeError.range(
-        page,
-        1,
-        1,
-        'page',
-      );
+      throw RangeError.range(page, 1, 1, 'page');
     }
   }
 
   @override
   Future<void> nextPage() async {
-    if (_isDisposed) {
-      throw StateError(
-        'Image reader session has been disposed.',
-      );
-    }
+    _ensureNotDisposed();
   }
 
   @override
   Future<void> previousPage() async {
+    _ensureNotDisposed();
+  }
+
+  void _ensureNotDisposed() {
     if (_isDisposed) {
       throw StateError(
         'Image reader session has been disposed.',
