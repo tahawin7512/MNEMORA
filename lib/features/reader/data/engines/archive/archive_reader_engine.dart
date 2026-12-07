@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -15,7 +16,17 @@ class ArchiveReaderEngine implements ReaderEngine {
     'zip',
   };
 
+  static const Set<String> _imageExtensions = {
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'bmp',
+    'webp',
+  };
+
   static const int _maxImageCount = 10000;
+  static const int _maxArchiveEntryCount = 20000;
   static const int _maxSingleImageSize = 128 * 1024 * 1024;
   static const int _maxTotalImageSize = 1024 * 1024 * 1024;
 
@@ -27,7 +38,7 @@ class ArchiveReaderEngine implements ReaderEngine {
 
   @override
   Future<ReaderSession> open(ReaderFile file) async {
-    if (!_extensions.contains(file.extension)) {
+    if (!_extensions.contains(file.extension.toLowerCase())) {
       throw FormatException(
         'Unsupported archive format: ${file.extension}',
       );
@@ -60,112 +71,20 @@ class ArchiveReaderEngine implements ReaderEngine {
       'mnemora_archive_',
     );
 
-    final inputStream = InputFileStream(file.path);
-
-    final extractedImages = <File>[];
-
-    var totalExtractedSize = 0;
-
     try {
-      final archive = ZipDecoder().decodeStream(
-        inputStream,
-        verify: true,
+      final extractedPaths =
+          await compute<Map<String, String>, List<String>>(
+        _extractArchiveInBackground,
+        {
+          'sourcePath': file.path,
+          'cachePath': cacheDirectory.path,
+        },
+        debugLabel: 'MNEMORA archive extraction',
       );
 
-      final imageEntries = archive.files.where((entry) {
-        if (!entry.isFile || entry.isSymbolicLink) {
-          return false;
-        }
-
-        final extension = p
-            .extension(entry.name)
-            .replaceFirst('.', '')
-            .toLowerCase();
-
-        return const {
-          'jpg',
-          'jpeg',
-          'png',
-          'gif',
-          'bmp',
-          'webp',
-        }.contains(extension);
-      }).toList();
-
-      // Sort archive pages naturally:
-      // page1, page2, page10 instead of page1, page10, page2.
-      imageEntries.sort(
-        (a, b) => _compareNaturalNames(
-          a.name,
-          b.name,
-        ),
-      );
-
-      if (imageEntries.isEmpty) {
-        throw FormatException(
-          'No supported images were found in this archive.',
-        );
-      }
-
-      if (imageEntries.length > _maxImageCount) {
-        throw FormatException(
-          'The archive contains too many images.',
-        );
-      }
-
-      for (var index = 0;
-          index < imageEntries.length;
-          index++) {
-        final entry = imageEntries[index];
-
-        if (entry.size <= 0) {
-          continue;
-        }
-
-        if (entry.size > _maxSingleImageSize) {
-          throw FormatException(
-            'An image in the archive is too large.',
-          );
-        }
-
-        totalExtractedSize += entry.size;
-
-        if (totalExtractedSize > _maxTotalImageSize) {
-          throw FormatException(
-            'The total extracted image size is too large.',
-          );
-        }
-
-        final originalName = p.basename(
-          entry.name.replaceAll('\\', '/'),
-        );
-
-        final safeName = originalName.isEmpty
-            ? 'image_$index'
-            : originalName;
-
-        final outputPath = p.join(
-          cacheDirectory.path,
-          '${index}_$safeName',
-        );
-
-        final outputStream = OutputFileStream(
-          outputPath,
-        );
-
-        try {
-          entry.writeContent(outputStream);
-        } finally {
-          outputStream.closeSync();
-        }
-
-        final outputFile = File(outputPath);
-
-        if (await outputFile.exists() &&
-            await outputFile.length() > 0) {
-          extractedImages.add(outputFile);
-        }
-      }
+      final extractedImages = extractedPaths
+          .map((path) => File(path))
+          .toList(growable: false);
 
       if (extractedImages.isEmpty) {
         throw FormatException(
@@ -186,9 +105,154 @@ class ArchiveReaderEngine implements ReaderEngine {
       }
 
       rethrow;
-    } finally {
-      inputStream.closeSync();
     }
+  }
+}
+
+/// Runs archive decoding and extraction outside the UI isolate.
+///
+/// Only file paths are passed between isolates. Archive objects,
+/// streams and file handles remain inside the background isolate.
+List<String> _extractArchiveInBackground(
+  Map<String, String> arguments,
+) {
+  final sourcePath = arguments['sourcePath'];
+  final cachePath = arguments['cachePath'];
+
+  if (sourcePath == null || cachePath == null) {
+    throw ArgumentError(
+      'Archive extraction arguments are incomplete.',
+    );
+  }
+
+  final inputStream = InputFileStream(sourcePath);
+  final cacheDirectory = Directory(cachePath);
+
+  final extractedPaths = <String>[];
+
+  var totalExtractedSize = 0;
+
+  try {
+    final archive = ZipDecoder().decodeStream(
+      inputStream,
+      verify: true,
+    );
+
+    if (archive.files.length > 20000) {
+      throw FormatException(
+        'The archive contains too many entries.',
+      );
+    }
+
+    final imageEntries = archive.files.where((entry) {
+      if (!entry.isFile || entry.isSymbolicLink) {
+        return false;
+      }
+
+      final normalizedName =
+          entry.name.replaceAll('\\', '/');
+
+      final extension = p
+          .extension(normalizedName)
+          .replaceFirst('.', '')
+          .toLowerCase();
+
+      return const {
+        'jpg',
+        'jpeg',
+        'png',
+        'gif',
+        'bmp',
+        'webp',
+      }.contains(extension);
+    }).toList();
+
+    imageEntries.sort(
+      (a, b) => _compareNaturalNames(
+        a.name,
+        b.name,
+      ),
+    );
+
+    if (imageEntries.isEmpty) {
+      throw FormatException(
+        'No supported images were found in this archive.',
+      );
+    }
+
+    if (imageEntries.length > 10000) {
+      throw FormatException(
+        'The archive contains too many images.',
+      );
+    }
+
+    for (var index = 0;
+        index < imageEntries.length;
+        index++) {
+      final entry = imageEntries[index];
+
+      if (entry.size <= 0) {
+        continue;
+      }
+
+      if (entry.size > 128 * 1024 * 1024) {
+        throw FormatException(
+          'An image in the archive is too large.',
+        );
+      }
+
+      totalExtractedSize += entry.size;
+
+      if (totalExtractedSize > 1024 * 1024 * 1024) {
+        throw FormatException(
+          'The total extracted image size is too large.',
+        );
+      }
+
+      final normalizedName =
+          entry.name.replaceAll('\\', '/');
+
+      var safeName = p.basename(normalizedName);
+
+      safeName = safeName.replaceAll(
+        RegExp(r'[\x00-\x1F]'),
+        '_',
+      );
+
+      if (safeName.isEmpty || safeName == '.') {
+        safeName = 'image_$index';
+      }
+
+      if (safeName.length > 120) {
+        safeName = safeName.substring(0, 120);
+      }
+
+      final outputPath = p.join(
+        cacheDirectory.path,
+        '${index}_$safeName',
+      );
+
+      final outputStream = OutputFileStream(
+        outputPath,
+      );
+
+      try {
+        entry.writeContent(outputStream);
+      } finally {
+        outputStream.closeSync();
+      }
+
+      final outputFile = File(outputPath);
+
+      if (outputFile.existsSync() &&
+          outputFile.lengthSync() > 0) {
+        extractedPaths.add(outputPath);
+      }
+    }
+
+    return extractedPaths;
+  } finally {
+    inputStream.closeSync();
   }
 }
 
@@ -247,13 +311,10 @@ int _compareNaturalNames(
     );
   }
 
-  // Keep the result deterministic when names differ only
-  // by capitalization or leading zeroes.
   return first.compareTo(second);
 }
 
 /// Compares digit strings without converting them to int.
-/// This avoids integer overflow for unusually large numbers.
 int _compareNumericParts(
   String first,
   String second,
