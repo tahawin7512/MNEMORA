@@ -103,7 +103,8 @@ class _ReaderPageState extends State<ReaderPage>
     final session = _session;
 
     if (session is DirectionAwareReaderSession) {
-      session.navigationDirection =
+      (session as DirectionAwareReaderSession)
+          .navigationDirection =
           widget.settingsController.settings.navigationDirection;
     }
   }
@@ -116,7 +117,8 @@ class _ReaderPageState extends State<ReaderPage>
     final session = _session;
 
     if (session is PageLayoutAwareReaderSession) {
-      session.pageLayout =
+      (session as PageLayoutAwareReaderSession)
+          .pageLayout =
           widget.settingsController.settings.pageLayout;
     }
   }
@@ -270,13 +272,15 @@ class _ReaderPageState extends State<ReaderPage>
 
       // Apply the saved reading direction to compatible engines.
       if (openedSession is DirectionAwareReaderSession) {
-        openedSession.navigationDirection =
+        (openedSession as DirectionAwareReaderSession)
+            .navigationDirection =
             widget.settingsController.settings.navigationDirection;
       }
 
       // Apply the selected page layout to compatible engines.
       if (openedSession is PageLayoutAwareReaderSession) {
-        openedSession.pageLayout =
+        (openedSession as PageLayoutAwareReaderSession)
+            .pageLayout =
             widget.settingsController.settings.pageLayout;
       }
 
@@ -374,7 +378,7 @@ class _ReaderPageState extends State<ReaderPage>
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(error.toString()),
+           content: Text(error.toString()),
       ),
     );
   }
@@ -527,7 +531,7 @@ class _ReaderPageState extends State<ReaderPage>
   // TOP TOOLBAR
   // --------------------------------------------------
 
-  Widget _buildTopToolbar(
+  AppBar _buildTopToolbar(
     ThemeData theme,
     ReaderSettings settings,
   ) {
