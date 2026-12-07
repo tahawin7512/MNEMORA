@@ -54,7 +54,7 @@ class ArchiveReaderSession
     int totalPages,
   ) {
     if (totalPages <= 0) return 1;
-    return requestedPage.clamp(1, totalPages);
+    return requestedPage.clamp(1, totalPages).toInt();
   }
 
   bool get _isReverse =>
@@ -240,7 +240,7 @@ class ArchiveReaderSession
       targetOffset.clamp(
         0.0,
         _scrollController.position.maxScrollExtent,
-      ),
+      ).toDouble(),
     );
   }
 
@@ -398,7 +398,7 @@ class ArchiveReaderSession
           targetOffset.clamp(
             0.0,
             _scrollController.position.maxScrollExtent,
-          ),
+          ).toDouble(),
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeInOut,
         );
