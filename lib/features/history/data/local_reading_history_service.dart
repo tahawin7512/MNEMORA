@@ -70,9 +70,7 @@ class LocalReadingHistoryService
         }
       }
 
-      entries.sort(
-        (a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt),
-      );
+      _sortByLastOpened(entries);
 
       return entries;
     } catch (_) {
@@ -80,12 +78,18 @@ class LocalReadingHistoryService
     }
   }
 
-  Future<void> _save(
+  void _sortByLastOpened(
     List<ReadingHistoryEntry> entries,
-  ) async {
+  ) {
     entries.sort(
       (a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt),
     );
+  }
+
+  Future<void> _save(
+    List<ReadingHistoryEntry> entries,
+  ) async {
+    _sortByLastOpened(entries);
 
     final limitedEntries = entries
         .take(AppConstants.maxRecentFiles)
@@ -141,9 +145,9 @@ class LocalReadingHistoryService
       entries[index] = entries[index].copyWith(
         currentPage: currentPage,
         totalPages: totalPages,
-        lastOpenedAt: DateTime.now(),
       );
 
+      // Progress updates must not change lastOpenedAt.
       await _save(entries);
     });
   }
