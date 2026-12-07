@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -116,19 +117,16 @@ class ArchiveReaderSession
       return;
     }
 
-    final previousLayout = _pageLayout;
-
     _pageLayout = layout;
 
-    if (previousLayout == ReaderPageLayout.double &&
-        layout != ReaderPageLayout.double) {
+    if (_isDoublePage) {
+      _currentPage = _pageForViewIndex(
+        _viewIndexForPage(_currentPage),
+      );
+    } else {
       _currentPage = _normalizeInitialPage(
         _currentPage,
         pageCount,
-      );
-    } else if (layout == ReaderPageLayout.double) {
-      _currentPage = _pageForViewIndex(
-        _viewIndexForPage(_currentPage),
       );
     }
 
@@ -224,6 +222,7 @@ class ArchiveReaderSession
     );
   }
 
+  // The first visible image represents the current reading position.
   void _handleVerticalPositionsChanged() {
     if (_isDisposed || !_isVertical) {
       return;
@@ -243,35 +242,15 @@ class ArchiveReaderSession
       return;
     }
 
-    visiblePositions.sort((a, b) {
-      final aVisible = _visibleFraction(
-        a.itemLeadingEdge,
-        a.itemTrailingEdge,
-      );
-
-      final bVisible = _visibleFraction(
+    visiblePositions.sort(
+      (a, b) => a.itemLeadingEdge.compareTo(
         b.itemLeadingEdge,
-        b.itemTrailingEdge,
-      );
-
-      return bVisible.compareTo(aVisible);
-    });
+      ),
+    );
 
     _notifyProgress(
       visiblePositions.first.index + 1,
     );
-  }
-
-  double _visibleFraction(
-    double leadingEdge,
-    double trailingEdge,
-  ) {
-    final visibleStart = leadingEdge.clamp(0.0, 1.0);
-    final visibleEnd = trailingEdge.clamp(0.0, 1.0);
-
-    return (visibleEnd - visibleStart)
-        .clamp(0.0, 1.0)
-        .toDouble();
   }
 
   int _calculateCacheWidth(
@@ -285,6 +264,10 @@ class ArchiveReaderSession
         .ceil()
         .clamp(1, 10000);
   }
+
+  // --------------------------------------------------
+  // SINGLE PAGE
+  // --------------------------------------------------
 
   Widget _buildImage(
     BuildContext context,
@@ -350,6 +333,10 @@ class ArchiveReaderSession
     );
   }
 
+  // --------------------------------------------------
+  // DOUBLE PAGE
+  // --------------------------------------------------
+
   Widget _buildDoublePage(
     BuildContext context,
     int index,
@@ -383,6 +370,10 @@ class ArchiveReaderSession
           : [firstPage, secondPage],
     );
   }
+
+  // --------------------------------------------------
+  // VERTICAL CONTINUOUS READING
+  // --------------------------------------------------
 
   Widget _buildVerticalImage(
     BuildContext context,
@@ -459,6 +450,10 @@ class ArchiveReaderSession
     );
   }
 
+  // --------------------------------------------------
+  // BUILD
+  // --------------------------------------------------
+
   @override
   Widget buildView(BuildContext context) {
     if (_isDisposed) {
@@ -498,6 +493,10 @@ class ArchiveReaderSession
       },
     );
   }
+
+  // --------------------------------------------------
+  // NAVIGATION
+  // --------------------------------------------------
 
   @override
   Future<void> goToPage(int page) async {
@@ -587,6 +586,10 @@ class ArchiveReaderSession
     }
   }
 
+  // --------------------------------------------------
+  // DISPOSE
+  // --------------------------------------------------
+
   @override
   Future<void> dispose() async {
     if (_isDisposed) return;
@@ -601,10 +604,14 @@ class ArchiveReaderSession
 
     _pageController.dispose();
 
-    if (await cacheDirectory.exists()) {
-      await cacheDirectory.delete(
-        recursive: true,
-      );
+    try {
+      if (await cacheDirectory.exists()) {
+        await cacheDirectory.delete(
+          recursive: true,
+        );
+      }
+    } catch (_) {
+      // Temporary cache cleanup must not interrupt navigation.
     }
   }
-        }
+        
