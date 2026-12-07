@@ -25,6 +25,12 @@ class ImportSelectedFileUseCase {
       return null;
     }
 
+    return executeSelectedFile(selectedFile);
+  }
+
+  Future<StoredFile> executeSelectedFile(
+    SelectedFile selectedFile,
+  ) async {
     final storedFile = await _fileStorageService.importFile(
       selectedFile,
     );
