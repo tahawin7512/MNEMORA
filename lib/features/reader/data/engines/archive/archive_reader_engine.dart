@@ -92,10 +92,13 @@ class ArchiveReaderEngine implements ReaderEngine {
         }.contains(extension);
       }).toList();
 
+      // Sort archive pages naturally:
+      // page1, page2, page10 instead of page1, page10, page2.
       imageEntries.sort(
-        (a, b) => a.name.toLowerCase().compareTo(
-              b.name.toLowerCase(),
-            ),
+        (a, b) => _compareNaturalNames(
+          a.name,
+          b.name,
+        ),
       );
 
       if (imageEntries.isEmpty) {
@@ -187,4 +190,93 @@ class ArchiveReaderEngine implements ReaderEngine {
       inputStream.closeSync();
     }
   }
+}
+
+/// Compares file names using natural numeric ordering.
+int _compareNaturalNames(
+  String first,
+  String second,
+) {
+  final digitPattern = RegExp(r'\d+|\D+');
+
+  final firstParts = digitPattern
+      .allMatches(first)
+      .map((match) => match.group(0)!)
+      .toList();
+
+  final secondParts = digitPattern
+      .allMatches(second)
+      .map((match) => match.group(0)!)
+      .toList();
+
+  final sharedLength = firstParts.length < secondParts.length
+      ? firstParts.length
+      : secondParts.length;
+
+  for (var index = 0; index < sharedLength; index++) {
+    final firstPart = firstParts[index];
+    final secondPart = secondParts[index];
+
+    final firstIsNumber =
+        RegExp(r'^\d+$').hasMatch(firstPart);
+
+    final secondIsNumber =
+        RegExp(r'^\d+$').hasMatch(secondPart);
+
+    int comparison;
+
+    if (firstIsNumber && secondIsNumber) {
+      comparison = _compareNumericParts(
+        firstPart,
+        secondPart,
+      );
+    } else {
+      comparison = firstPart
+          .toLowerCase()
+          .compareTo(secondPart.toLowerCase());
+    }
+
+    if (comparison != 0) {
+      return comparison;
+    }
+  }
+
+  if (firstParts.length != secondParts.length) {
+    return firstParts.length.compareTo(
+      secondParts.length,
+    );
+  }
+
+  // Keep the result deterministic when names differ only
+  // by capitalization or leading zeroes.
+  return first.compareTo(second);
+}
+
+/// Compares digit strings without converting them to int.
+/// This avoids integer overflow for unusually large numbers.
+int _compareNumericParts(
+  String first,
+  String second,
+) {
+  final normalizedFirst = _removeLeadingZeroes(first);
+  final normalizedSecond = _removeLeadingZeroes(second);
+
+  if (normalizedFirst.length != normalizedSecond.length) {
+    return normalizedFirst.length.compareTo(
+      normalizedSecond.length,
+    );
+  }
+
+  return normalizedFirst.compareTo(normalizedSecond);
+}
+
+String _removeLeadingZeroes(String value) {
+  var index = 0;
+
+  while (index < value.length - 1 &&
+      value.codeUnitAt(index) == 48) {
+    index++;
+  }
+
+  return value.substring(index);
 }
