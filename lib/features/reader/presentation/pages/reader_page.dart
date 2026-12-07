@@ -398,8 +398,7 @@ class _ReaderPageState extends State<ReaderPage>
         return const Color(0xFF292929);
 
       case ReaderBackground.white:
-        return Colors.white;
-
+                return Colors.white;
       case ReaderBackground.sepia:
         return const Color(0xFFF0E2C4);
     }
@@ -594,7 +593,7 @@ class _ReaderPageState extends State<ReaderPage>
         ? (_currentPage / _totalPages).clamp(
             0.0,
             1.0,
-          )
+          ).toDouble()
         : null;
 
     return LinearProgressIndicator(
