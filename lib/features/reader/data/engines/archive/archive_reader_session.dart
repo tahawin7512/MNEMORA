@@ -1,7 +1,7 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../domain/models/reader_settings.dart';
 import '../../../domain/services/reader_session.dart';
@@ -17,15 +17,14 @@ class ArchiveReaderSession
   final Directory cacheDirectory;
 
   late final PageController _pageController;
-  late final ScrollController _scrollController;
+  late final ItemScrollController _verticalController;
+  late final ItemPositionsListener _verticalPositionsListener;
 
   int _currentPage;
-  double _viewportHeight = 0;
 
   bool _isDisposed = false;
   bool _hasBuiltView = false;
   bool _initialProgressReported = false;
-  bool _verticalInitialPositionApplied = false;
 
   ReaderNavigationDirection _navigationDirection =
       ReaderNavigationDirection.leftToRight;
@@ -46,8 +45,14 @@ class ArchiveReaderSession
       initialPage: _currentPage - 1,
     );
 
-    _scrollController = ScrollController();
-    _scrollController.addListener(_handleVerticalScroll);
+    _verticalController = ItemScrollController();
+
+    _verticalPositionsListener =
+        ItemPositionsListener.create();
+
+    _verticalPositionsListener.itemPositions.addListener(
+      _handleVerticalPositionsChanged,
+    );
   }
 
   static int _normalizeInitialPage(
@@ -55,6 +60,7 @@ class ArchiveReaderSession
     int totalPages,
   ) {
     if (totalPages <= 0) return 1;
+
     return requestedPage.clamp(1, totalPages).toInt();
   }
 
@@ -72,6 +78,7 @@ class ArchiveReaderSession
     if (_isDoublePage) {
       return (images.length + 1) ~/ 2;
     }
+
     return images.length;
   }
 
@@ -79,6 +86,7 @@ class ArchiveReaderSession
     if (_isDoublePage) {
       return (page - 1) ~/ 2;
     }
+
     return page - 1;
   }
 
@@ -86,6 +94,7 @@ class ArchiveReaderSession
     if (_isDoublePage) {
       return (index * 2) + 1;
     }
+
     return index + 1;
   }
 
@@ -93,9 +102,11 @@ class ArchiveReaderSession
   set navigationDirection(
     ReaderNavigationDirection direction,
   ) {
-    if (_isDisposed || _navigationDirection == direction) {
+    if (_isDisposed ||
+        _navigationDirection == direction) {
       return;
     }
+
     _navigationDirection = direction;
   }
 
@@ -105,28 +116,43 @@ class ArchiveReaderSession
       return;
     }
 
-    _pageLayout = layout;
-    _verticalInitialPositionApplied = false;
+    final previousLayout = _pageLayout;
 
-    if (!_isVertical && _isDoublePage) {
+    _pageLayout = layout;
+
+    if (previousLayout == ReaderPageLayout.double &&
+        layout != ReaderPageLayout.double) {
+      // The current page in double-page mode is the
+      // first page of the currently displayed spread.
+      _currentPage = _normalizeInitialPage(
+        _currentPage,
+        pageCount,
+      );
+    } else if (layout == ReaderPageLayout.double) {
+      // Align the current page to the beginning of
+      // its corresponding two-page spread.
       _currentPage = _pageForViewIndex(
         _viewIndexForPage(_currentPage),
       );
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_isDisposed) return;
+    if (!_isVertical) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_isDisposed ||
+            !_pageController.hasClients) {
+          return;
+        }
 
-      if (_isVertical) {
-        _applyVerticalInitialPosition();
-      } else if (_pageController.hasClients) {
         _pageController.jumpToPage(
           _viewIndexForPage(_currentPage),
         );
-      }
-    });
+      });
+    }
 
-    _onProgressChanged?.call(_currentPage, pageCount);
+    _onProgressChanged?.call(
+      _currentPage,
+      pageCount,
+    );
   }
 
   @override
@@ -139,7 +165,9 @@ class ArchiveReaderSession
   bool get isDisposed => _isDisposed;
 
   @override
-  set onProgressChanged(ReaderProgressCallback? callback) {
+  set onProgressChanged(
+    ReaderProgressCallback? callback,
+  ) {
     _onProgressChanged = callback;
 
     if (callback != null &&
@@ -164,7 +192,11 @@ class ArchiveReaderSession
       }
 
       _initialProgressReported = true;
-      _onProgressChanged?.call(_currentPage, pageCount);
+
+      _onProgressChanged?.call(
+        _currentPage,
+        pageCount,
+      );
     });
   }
 
@@ -176,51 +208,76 @@ class ArchiveReaderSession
       pageCount,
     );
 
-    if (_currentPage == normalizedPage) return;
+    if (_currentPage == normalizedPage) {
+      return;
+    }
 
     _currentPage = normalizedPage;
-    _onProgressChanged?.call(_currentPage, pageCount);
+
+    _onProgressChanged?.call(
+      _currentPage,
+      pageCount,
+    );
   }
 
   void _handlePageChanged(int index) {
     if (_isDisposed || _isVertical) return;
-    _notifyProgress(_pageForViewIndex(index));
-  }
 
-  void _handleVerticalScroll() {
-    if (_isDisposed ||
-        !_isVertical ||
-        !_scrollController.hasClients ||
-        _viewportHeight <= 0) {
-      return;
-    }
-
-    final index =
-        (_scrollController.offset / _viewportHeight).round();
-
-    _notifyProgress(index + 1);
-  }
-
-  void _applyVerticalInitialPosition() {
-    if (_isDisposed ||
-        !_isVertical ||
-        !_scrollController.hasClients ||
-        _viewportHeight <= 0 ||
-        _verticalInitialPositionApplied) {
-      return;
-    }
-
-    _verticalInitialPositionApplied = true;
-
-    final targetOffset =
-        (_currentPage - 1) * _viewportHeight;
-
-    _scrollController.jumpTo(
-      targetOffset.clamp(
-        0.0,
-        _scrollController.position.maxScrollExtent,
-      ).toDouble(),
+    _notifyProgress(
+      _pageForViewIndex(index),
     );
+  }
+
+  void _handleVerticalPositionsChanged() {
+    if (_isDisposed || !_isVertical) {
+      return;
+    }
+
+    final visiblePositions = _verticalPositionsListener
+        .itemPositions
+        .value
+        .where(
+          (position) =>
+              position.itemTrailingEdge > 0 &&
+              position.itemLeadingEdge < 1,
+        )
+        .toList();
+
+    if (visiblePositions.isEmpty) {
+      return;
+    }
+
+    // Select the image occupying the largest visible
+    // portion of the viewport.
+    visiblePositions.sort((a, b) {
+      final aVisible = _visibleFraction(
+        a.itemLeadingEdge,
+        a.itemTrailingEdge,
+      );
+
+      final bVisible = _visibleFraction(
+        b.itemLeadingEdge,
+        b.itemTrailingEdge,
+      );
+
+      return bVisible.compareTo(aVisible);
+    });
+
+    _notifyProgress(
+      visiblePositions.first.index + 1,
+    );
+  }
+
+  double _visibleFraction(
+    double leadingEdge,
+    double trailingEdge,
+  ) {
+    final visibleStart = leadingEdge.clamp(0.0, 1.0);
+    final visibleEnd = trailingEdge.clamp(0.0, 1.0);
+
+    return (visibleEnd - visibleStart)
+        .clamp(0.0, 1.0)
+        .toDouble();
   }
 
   Widget _buildImage(File imageFile) {
@@ -245,7 +302,9 @@ class ArchiveReaderSession
                 SizedBox(height: 12),
                 Text(
                   'Unable to display this image.',
-                  style: TextStyle(color: Colors.white70),
+                  style: TextStyle(
+                    color: Colors.white70,
+                  ),
                 ),
               ],
             ),
@@ -256,7 +315,9 @@ class ArchiveReaderSession
   }
 
   Widget _buildSinglePage(int index) {
-    return Center(child: _buildImage(images[index]));
+    return Center(
+      child: _buildImage(images[index]),
+    );
   }
 
   Widget _buildDoublePage(int index) {
@@ -264,12 +325,16 @@ class ArchiveReaderSession
     final secondIndex = firstIndex + 1;
 
     final firstPage = Expanded(
-      child: Center(child: _buildImage(images[firstIndex])),
+      child: Center(
+        child: _buildImage(images[firstIndex]),
+      ),
     );
 
     final secondPage = Expanded(
       child: secondIndex < images.length
-          ? Center(child: _buildImage(images[secondIndex]))
+          ? Center(
+              child: _buildImage(images[secondIndex]),
+            )
           : const SizedBox.shrink(),
     );
 
@@ -280,24 +345,70 @@ class ArchiveReaderSession
     );
   }
 
-  Widget _buildVerticalView(double height) {
-    _viewportHeight = height;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _applyVerticalInitialPosition();
-    });
-
-    return ListView.builder(
-      controller: _scrollController,
-      scrollDirection: Axis.vertical,
-      itemCount: images.length,
-      itemBuilder: (context, index) {
+  Widget _buildVerticalImage(
+    BuildContext context,
+    int index,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
         return SizedBox(
-          height: height,
-          width: double.infinity,
-          child: Center(child: _buildImage(images[index])),
+          width: constraints.maxWidth,
+          child: Image.file(
+            images[index],
+            width: constraints.maxWidth,
+            fit: BoxFit.fitWidth,
+            alignment: Alignment.topCenter,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (context, error, stackTrace) {
+              return Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(
+                  minHeight: 180,
+                ),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(24),
+                child: const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white70,
+                      size: 42,
+                    ),
+                    SizedBox(height: 10),
+                    Text(
+                      'Unable to display this image.',
+                      style: TextStyle(
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         );
       },
+    );
+  }
+
+  Widget _buildVerticalView() {
+    return ScrollablePositionedList.builder(
+      itemCount: images.length,
+      itemScrollController: _verticalController,
+      itemPositionsListener: _verticalPositionsListener,
+      initialScrollIndex: _normalizeInitialPage(
+        _currentPage,
+        pageCount,
+      ) - 1,
+      initialAlignment: 0,
+      scrollDirection: Axis.vertical,
+      reverse: false,
+      padding: EdgeInsets.zero,
+      physics: const ClampingScrollPhysics(),
+      addAutomaticKeepAlives: false,
+      addRepaintBoundaries: true,
+      itemBuilder: _buildVerticalImage,
     );
   }
 
@@ -312,12 +423,10 @@ class ArchiveReaderSession
     _hasBuiltView = true;
     _reportInitialProgress();
 
-    // The parent ReaderPage supplies the selected background color.
-    // Keeping this view transparent allows all reader themes to work.
     return LayoutBuilder(
       builder: (context, constraints) {
         if (_isVertical) {
-          return _buildVerticalView(constraints.maxHeight);
+          return _buildVerticalView();
         }
 
         return PageView.builder(
@@ -329,6 +438,7 @@ class ArchiveReaderSession
             if (_isDoublePage) {
               return _buildDoublePage(index);
             }
+
             return _buildSinglePage(index);
           },
         );
@@ -341,24 +451,28 @@ class ArchiveReaderSession
     _ensureNotDisposed();
 
     if (page < 1 || page > pageCount) {
-      throw RangeError.range(page, 1, pageCount, 'page');
+      throw RangeError.range(
+        page,
+        1,
+        pageCount,
+        'page',
+      );
     }
 
     if (_isVertical) {
-      if (_scrollController.hasClients && _viewportHeight > 0) {
-        final targetOffset = (page - 1) * _viewportHeight;
-
-        await _scrollController.animateTo(
-          targetOffset.clamp(
-            0.0,
-            _scrollController.position.maxScrollExtent,
-          ).toDouble(),
-          duration: const Duration(milliseconds: 220),
+      if (_verticalController.isAttached) {
+        await _verticalController.scrollTo(
+          index: page - 1,
+          alignment: 0,
+          duration: const Duration(
+            milliseconds: 280,
+          ),
           curve: Curves.easeInOut,
         );
       } else {
         _notifyProgress(page);
       }
+
       return;
     }
 
@@ -368,7 +482,9 @@ class ArchiveReaderSession
     if (_pageController.hasClients) {
       await _pageController.animateToPage(
         targetIndex,
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(
+          milliseconds: 220,
+        ),
         curve: Curves.easeInOut,
       );
     } else {
@@ -380,24 +496,34 @@ class ArchiveReaderSession
   Future<void> nextPage() async {
     _ensureNotDisposed();
 
-    final step = _isDoublePage ? 2 : 1;
-    final targetPage = _currentPage + step;
-
-    if (targetPage <= pageCount) {
-      await goToPage(targetPage);
+    if (_currentPage >= pageCount) {
+      return;
     }
+
+    final step = _isDoublePage ? 2 : 1;
+
+    final targetPage = (_currentPage + step)
+        .clamp(1, pageCount)
+        .toInt();
+
+    await goToPage(targetPage);
   }
 
   @override
   Future<void> previousPage() async {
     _ensureNotDisposed();
 
-    final step = _isDoublePage ? 2 : 1;
-    final targetPage = _currentPage - step;
-
-    if (targetPage >= 1) {
-      await goToPage(targetPage);
+    if (_currentPage <= 1) {
+      return;
     }
+
+    final step = _isDoublePage ? 2 : 1;
+
+    final targetPage = (_currentPage - step)
+        .clamp(1, pageCount)
+        .toInt();
+
+    await goToPage(targetPage);
   }
 
   void _ensureNotDisposed() {
@@ -415,13 +541,17 @@ class ArchiveReaderSession
     _isDisposed = true;
     _onProgressChanged = null;
 
-    _scrollController.removeListener(_handleVerticalScroll);
+    _verticalPositionsListener.itemPositions
+        .removeListener(
+      _handleVerticalPositionsChanged,
+    );
 
     _pageController.dispose();
-    _scrollController.dispose();
 
     if (await cacheDirectory.exists()) {
-      await cacheDirectory.delete(recursive: true);
+      await cacheDirectory.delete(
+        recursive: true,
+      );
     }
   }
         }
