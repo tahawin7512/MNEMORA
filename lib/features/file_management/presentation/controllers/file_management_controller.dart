@@ -21,6 +21,8 @@ class FileManagementController extends ChangeNotifier {
 
   String? _errorMessage;
 
+  Future<void>? _initializationFuture;
+
   FileManagementController({
     required ImportSelectedFileUseCase importSelectedFileUseCase,
     required LibraryService libraryService,
@@ -41,13 +43,28 @@ class FileManagementController extends ChangeNotifier {
 
   int get fileCount => _files.length;
 
-  Future<void> initialize() async {
-    if (_isInitialized || _isLoading) {
-      return;
+  // --------------------------------------------------
+  // INITIALIZATION
+  // --------------------------------------------------
+
+  Future<void> initialize() {
+    if (_isInitialized) {
+      return Future<void>.value();
     }
 
-    await loadLibrary();
-    _isInitialized = true;
+    return _initializationFuture ??=
+        _performInitialization();
+  }
+
+  Future<void> _performInitialization() async {
+    try {
+      await loadLibrary();
+
+      _isInitialized = true;
+      notifyListeners();
+    } finally {
+      _initializationFuture = null;
+    }
   }
 
   Future<void> loadLibrary() async {
@@ -70,7 +87,13 @@ class FileManagementController extends ChangeNotifier {
     }
   }
 
+  // --------------------------------------------------
+  // IMPORT SELECTED FILE
+  // --------------------------------------------------
+
   Future<StoredFile?> importSelectedFile() async {
+    await initialize();
+
     if (_isImporting) {
       return null;
     }
@@ -97,9 +120,15 @@ class FileManagementController extends ChangeNotifier {
     }
   }
 
+  // --------------------------------------------------
+  // IMPORT EXTERNAL FILE
+  // --------------------------------------------------
+
   Future<StoredFile> importExternalFile(
     String filePath,
   ) async {
+    await initialize();
+
     if (_isImporting) {
       throw StateError(
         'Another file import is already in progress.',
@@ -165,6 +194,10 @@ class FileManagementController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // --------------------------------------------------
+  // ERROR HANDLING
+  // --------------------------------------------------
 
   void clearError() {
     if (_errorMessage == null) {
