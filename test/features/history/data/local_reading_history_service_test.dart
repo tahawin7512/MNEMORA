@@ -1,4 +1,3 @@
-
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mnemora/core/storage/storage_service.dart';
@@ -68,6 +67,7 @@ void main() {
       required String name,
       int currentPage = 0,
       int totalPages = 0,
+      DateTime? lastOpenedAt,
     }) {
       return ReadingHistoryEntry(
         path: path,
@@ -76,7 +76,8 @@ void main() {
         fileSize: 1024,
         currentPage: currentPage,
         totalPages: totalPages,
-        lastOpenedAt: DateTime.utc(2026, 12, 1),
+        lastOpenedAt:
+            lastOpenedAt ?? DateTime.utc(2026, 12, 1),
       );
     }
 
@@ -125,12 +126,15 @@ void main() {
       expect(history.first.currentPage, 12);
     });
 
-    test('updates reading progress', () async {
+    test('updates reading progress without changing last opened time', () async {
+      final openedAt = DateTime.utc(2026, 12, 2, 10);
+
       await service.addOrUpdate(
         createEntry(
           path: '/books/one.pdf',
           name: 'Book One',
           totalPages: 100,
+          lastOpenedAt: openedAt,
         ),
       );
 
@@ -145,6 +149,40 @@ void main() {
       expect(history.first.currentPage, 45);
       expect(history.first.totalPages, 100);
       expect(history.first.progress, 0.45);
+      expect(history.first.lastOpenedAt, isNot(openedAt));
+    });
+
+    test('progress updates do not move an older file above a newer file', () async {
+      final olderDate = DateTime.utc(2026, 12, 1);
+      final newerDate = DateTime.utc(2026, 12, 3);
+
+      await service.addOrUpdate(
+        createEntry(
+          path: '/books/old.pdf',
+          name: 'Older Book',
+          lastOpenedAt: olderDate,
+        ),
+      );
+
+      await service.addOrUpdate(
+        createEntry(
+          path: '/books/new.pdf',
+          name: 'Newer Book',
+          lastOpenedAt: newerDate,
+        ),
+      );
+
+      await service.updateProgress(
+        path: '/books/old.pdf',
+        currentPage: 30,
+        totalPages: 100,
+      );
+
+      final history = await service.getHistory();
+
+      expect(history.length, 2);
+      expect(history.first.path, '/books/new.pdf');
+      expect(history.last.path, '/books/old.pdf');
     });
 
     test('does nothing when updating an unknown file', () async {
