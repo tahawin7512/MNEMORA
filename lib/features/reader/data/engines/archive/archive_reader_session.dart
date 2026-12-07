@@ -122,15 +122,11 @@ class ArchiveReaderSession
 
     if (previousLayout == ReaderPageLayout.double &&
         layout != ReaderPageLayout.double) {
-      // The current page in double-page mode is the
-      // first page of the currently displayed spread.
       _currentPage = _normalizeInitialPage(
         _currentPage,
         pageCount,
       );
     } else if (layout == ReaderPageLayout.double) {
-      // Align the current page to the beginning of
-      // its corresponding two-page spread.
       _currentPage = _pageForViewIndex(
         _viewIndexForPage(_currentPage),
       );
@@ -247,8 +243,6 @@ class ArchiveReaderSession
       return;
     }
 
-    // Select the image occupying the largest visible
-    // portion of the viewport.
     visiblePositions.sort((a, b) {
       final aVisible = _visibleFraction(
         a.itemLeadingEdge,
@@ -280,60 +274,105 @@ class ArchiveReaderSession
         .toDouble();
   }
 
-  Widget _buildImage(File imageFile) {
-    return InteractiveViewer(
-      minScale: 1,
-      maxScale: 5,
-      constrained: true,
-      child: Image.file(
-        imageFile,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (context, error, stackTrace) {
-          return const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.broken_image_outlined,
-                  color: Colors.white70,
-                  size: 48,
+  int _calculateCacheWidth(
+    BuildContext context,
+    double logicalWidth,
+  ) {
+    final pixelRatio =
+        MediaQuery.devicePixelRatioOf(context);
+
+    return (logicalWidth * pixelRatio)
+        .ceil()
+        .clamp(1, 10000);
+  }
+
+  Widget _buildImage(
+    BuildContext context,
+    File imageFile,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+
+        final cacheWidth = _calculateCacheWidth(
+          context,
+          width,
+        );
+
+        return InteractiveViewer(
+          minScale: 1,
+          maxScale: 5,
+          constrained: true,
+          child: Image.file(
+            imageFile,
+            width: width,
+            height: height,
+            cacheWidth: cacheWidth,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (context, error, stackTrace) {
+              return const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white70,
+                      size: 48,
+                    ),
+                    SizedBox(height: 12),
+                    Text(
+                      'Unable to display this image.',
+                      style: TextStyle(
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(height: 12),
-                Text(
-                  'Unable to display this image.',
-                  style: TextStyle(
-                    color: Colors.white70,
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSinglePage(
+    BuildContext context,
+    int index,
+  ) {
+    return Center(
+      child: _buildImage(
+        context,
+        images[index],
       ),
     );
   }
 
-  Widget _buildSinglePage(int index) {
-    return Center(
-      child: _buildImage(images[index]),
-    );
-  }
-
-  Widget _buildDoublePage(int index) {
+  Widget _buildDoublePage(
+    BuildContext context,
+    int index,
+  ) {
     final firstIndex = index * 2;
     final secondIndex = firstIndex + 1;
 
     final firstPage = Expanded(
       child: Center(
-        child: _buildImage(images[firstIndex]),
+        child: _buildImage(
+          context,
+          images[firstIndex],
+        ),
       ),
     );
 
     final secondPage = Expanded(
       child: secondIndex < images.length
           ? Center(
-              child: _buildImage(images[secondIndex]),
+              child: _buildImage(
+                context,
+                images[secondIndex],
+              ),
             )
           : const SizedBox.shrink(),
     );
@@ -351,11 +390,19 @@ class ArchiveReaderSession
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final width = constraints.maxWidth;
+
+        final cacheWidth = _calculateCacheWidth(
+          context,
+          width,
+        );
+
         return SizedBox(
-          width: constraints.maxWidth,
+          width: width,
           child: Image.file(
             images[index],
-            width: constraints.maxWidth,
+            width: width,
+            cacheWidth: cacheWidth,
             fit: BoxFit.fitWidth,
             alignment: Alignment.topCenter,
             filterQuality: FilterQuality.medium,
@@ -436,10 +483,16 @@ class ArchiveReaderSession
           onPageChanged: _handlePageChanged,
           itemBuilder: (context, index) {
             if (_isDoublePage) {
-              return _buildDoublePage(index);
+              return _buildDoublePage(
+                context,
+                index,
+              );
             }
 
-            return _buildSinglePage(index);
+            return _buildSinglePage(
+              context,
+              index,
+            );
           },
         );
       },
