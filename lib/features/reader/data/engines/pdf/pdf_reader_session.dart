@@ -156,6 +156,5 @@ class PdfReaderSession implements ReaderSession {
 
     _isDisposed = true;
     _onProgressChanged = null;
-    _controller.dispose();
   }
 }
