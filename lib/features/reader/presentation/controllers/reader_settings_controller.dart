@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/reader_settings.dart';
@@ -8,6 +7,8 @@ class ReaderSettingsController extends ChangeNotifier {
   final ReaderSettingsService _service;
 
   ReaderSettings _settings = const ReaderSettings();
+  ReaderSettings _persistedSettings =
+      const ReaderSettings();
 
   Future<void> _saveQueue = Future<void>.value();
   Future<void>? _initializationFuture;
@@ -47,7 +48,10 @@ class ReaderSettingsController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _settings = await _service.load();
+      final loadedSettings = await _service.load();
+
+      _settings = loadedSettings;
+      _persistedSettings = loadedSettings;
 
       _isInitialized = true;
       _errorMessage = null;
@@ -75,8 +79,6 @@ class ReaderSettingsController extends ChangeNotifier {
       );
     }
 
-    final previousSettings = _settings;
-
     _settings = settings;
     _errorMessage = null;
 
@@ -84,20 +86,30 @@ class ReaderSettingsController extends ChangeNotifier {
 
     final saveOperation = _saveQueue.then((_) async {
       await _service.save(settings);
+
+      _persistedSettings = settings;
     });
 
+    // Keep the queue usable after a failed save.
     _saveQueue = saveOperation.catchError(
       (Object error) {
-        if (identical(_settings, settings)) {
-          _settings = previousSettings;
-          _errorMessage = error.toString();
-
-          notifyListeners();
-        }
+        // The individual update still receives the error below.
       },
     );
 
-    await _saveQueue;
+    try {
+      await saveOperation;
+    } catch (error) {
+      // Do not overwrite a newer update with an older failed one.
+      if (identical(_settings, settings)) {
+        _settings = _persistedSettings;
+        _errorMessage = error.toString();
+
+        notifyListeners();
+      }
+
+      rethrow;
+    }
   }
 
   // --------------------------------------------------
