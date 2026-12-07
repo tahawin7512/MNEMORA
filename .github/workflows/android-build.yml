@@ -38,33 +38,39 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Check Flutter
-        run: flutter --version
-
       - name: Generate Android Platform
         run: flutter create --platforms=android .
 
       - name: Set Android Compile SDK
         run: |
-          cat >> android/build.gradle.kts <<'EOF'
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
-          subprojects {
-              afterEvaluate {
-                  val androidExt = project.extensions.findByName("android")
-                      as? com.android.build.gradle.BaseExtension
+          root = Path("android")
 
-                  if (androidExt != null) {
-                      val current = androidExt.compileSdkVersion
-                          ?.removePrefix("android-")
-                          ?.toIntOrNull()
+          for path in root.rglob("build.gradle*"):
+              if ".gradle" in path.parts:
+                  continue
 
-                      if (current == null || current < 36) {
-                          androidExt.compileSdkVersion(36)
-                      }
-                  }
-              }
-          }
-          EOF
+              content = path.read_text()
+
+              content = re.sub(
+                  r'compileSdk\s*=\s*\d+',
+                  'compileSdk = 36',
+                  content
+              )
+
+              content = re.sub(
+                  r'compileSdkVersion\s*\(?\s*\d+\s*\)?',
+                  'compileSdkVersion 36',
+                  content
+              )
+
+              path.write_text(content)
+              print(f"Checked: {path}")
+
+          PY
 
       - name: Get Dependencies
         run: flutter pub get
